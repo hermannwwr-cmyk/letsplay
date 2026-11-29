@@ -15,7 +15,7 @@
   // Fuel: a job of 2-3 stops is about 200 road units (measured: 120-280), and the first job after the pump starts
   // with the drive out of the depot yard (~300 more), so a full tank lasts about 3 jobs (measured with the lane
   // helper: 2.5-3.5) before the "getting hungry" trip to the fuel pump in the depot yard (C.fuelLow; as core.js).
-  C.fuelPerUnit = 1 / 900;
+  C.fuelPerUnit = 1 / 1800;
   const S = C.block, RH = C.roadHalf;
   const K = S / 46;                              // the layout was first drawn for 46-unit blocks: older numbers x K
   const g = (i) => (i - 1.5) * S;                // grid line -> world coordinate (-69, -23, 23, 69)
