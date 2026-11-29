@@ -3,7 +3,7 @@
    bus3d.save by core.js) and the garage screen, which the game starts in and which opens when the bus pulls in:
    - the bus rises on a striped turntable lift that sways gently, a 3D fuel pump in front of it, a striped awning;
    - a paper panel with three big labelled sections: My ride (the bus or another ride, colour, number), Shop (Stickers,
-     Lights, Bumpers, Wheels, Extras) and Settings (which side the pedals go, lane helper, music, Christmas); every tile has a
+     Lights, Bumpers, Wheels, Extras) and Settings (which side the pedals go, lane helper, music); every tile has a
      picture and a word, and everything is spoken on tap (playing together is automatic, net.js: no section here);
    - the first tap on something new previews it live on the bus and says its price, a second tap buys it
      (coin jingle, coins fly from the counter); too few coins -> "Let's do more jobs!" and a coin goal to aim for;
@@ -547,7 +547,7 @@
   // ---------- the garage screen (DOM) ----------
   // A paper panel on the right with three big labelled sections: My ride (the rides, four to a row; the paint pots in
   // one row, or two tidy rows on a narrow panel; the bus number: all three show without scrolling on a tablet), Shop (Stickers,
-  // Lights, Bumpers, Wheels, Extras) and Settings (which side the pedals go, lane helper, music, Christmas).
+  // Lights, Bumpers, Wheels, Extras) and Settings (which side the pedals go, lane helper, music).
   // Tiles have a picture and a word; unowned ones a price chip; the chosen one a teal rim and a tick; one being tried
   // on glows, with a green "tap again to buy" chip. Over the 3D view, top left: Coins and Fuel (the tank's level; it is
   // filled at the fuel pump in the yard) and, in hub mode, the all-games button and the clock. One big "Drive!" button at the bottom.
@@ -1143,14 +1143,7 @@
           BB.sfx.pop(); BB.say(on ? 'Music on!' : 'Music off!'); renderBody();
         } });
       }
-      // Christmas: by the date (1 December to 6 January), always, or never
-      box = sec('xmasOn', 'Christmas');
-      const XSAY = { auto: 'Christmas comes by itself, in December!', on: 'Christmas on! Ho ho ho!', off: 'Christmas off!' };
-      for (const [pref, word, icon] of [['auto', 'Auto', 'xmasAuto'], ['on', 'On', 'xmasOn'], ['off', 'Off', 'xmasOff']]) {
-        tile(box, BB.icon(icon, 128), { i: n++, on: (S.xmas || 'auto') === pref, label: word, tap: () => {
-          BB.setXmas(pref); BB.sfx[pref === 'off' ? 'pop' : 'sparkle'](); BB.say(XSAY[pref]); renderBody();
-        } });
-      }
+      // (Christmas comes by itself, 1 December to 6 January: no setting, the owner's choice)
     } else if (tab === 'shop' && shopTab === 'sticker') {
       STICKERS.forEach((st) => {
         const own = S.stickersOwned.includes(st.id), on = S.stickers.includes(st.id);

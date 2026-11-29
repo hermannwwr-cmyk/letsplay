@@ -83,7 +83,7 @@
       s.routeNo = /^[1-9][0-9]{0,2}$/.test(String(s.routeNo)) ? String(s.routeNo) : '88';
       if (s.busType != null && typeof s.busType !== 'string') s.busType = null;
       s.assist = !!s.assist; s.assistChosen = !!s.assistChosen; s.leftHand = !!s.leftHand; s.control = 'wheel';                 // (the steering wheel is the only control now: old 'joystick' saves move to it)
-      s.xmas = s.xmas === 'on' || s.xmas === 'off' ? s.xmas : 'auto';
+      s.xmas = 'auto';                   // (always by the date now: an old On/Off choice no longer counts)
       s.dirt = Math.max(0, Math.min(1, +s.dirt || 0));     // (how dusty the bus is: only looks, bus.js)
       if (Array.isArray(got.hatsOwned)) BB.saveMigrate.hatRefund = got.hatsOwned.reduce((n, id) => n + (HAT_PRICES[id] || 0), 0);
       s.fuel = Math.max(0, Math.min(1, +s.fuel || 0));
@@ -1087,11 +1087,11 @@
   };
 
   // ---------- Christmas ----------
-  // Automatic from 1 December to 6 January, or the grown-up/child's choice in the garage's Settings (save.xmas:
-  // 'auto' | 'on' | 'off'). BB.xmas is the answer; 'xmas:changed' tells the rest (main.js passes it on to
+  // Automatic from 1 December to 6 January, always (the owner's choice: no setting; save.xmas stays 'auto').
+  // BB.xmas is the answer; 'xmas:changed' tells the rest (main.js passes it on to
   // BB.world.setXmas when world.js has it).
   BB.xmasByDate = (d = new Date()) => (d.getMonth() === 11) || (d.getMonth() === 0 && d.getDate() <= 6);
-  const xmasNow = () => (BB.save.xmas === 'on' ? true : BB.save.xmas === 'off' ? false : BB.xmasByDate());
+  const xmasNow = () => BB.xmasByDate();
   BB.xmas = xmasNow();
   BB.setXmas = function (pref) {
     if (pref) { BB.save.xmas = pref === 'on' || pref === 'off' ? pref : 'auto'; BB.saveNow(); }
@@ -1101,7 +1101,7 @@
   };
   document.documentElement.classList.toggle('xmas', BB.xmas);
   // (a game left open over midnight on 30 November / 6 January follows the date)
-  setInterval(() => { if (BB.save.xmas === 'auto') BB.setXmas(); }, 60000);
+  setInterval(() => BB.setXmas(), 60000);
 
   // ---------- music ----------
   // The everyday tune: an original, bouncy 4-bar loop (C major pentatonic). In Christmas mode: public-domain carols
