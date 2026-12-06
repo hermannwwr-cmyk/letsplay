@@ -120,7 +120,17 @@
   .abtn.sel { background: #4fb659; box-shadow: 0 5px 0 #33853c; }
   .abtn.plus { background: #ff9a2e; box-shadow: 0 5px 0 #c8711a; }
   .abtn.again { background: #4f9df7; box-shadow: 0 5px 0 #2f74c4; }
-  .abtn.stop { background: #e5322d; box-shadow: 0 5px 0 #a51f1b; }
+  /* "Bedtime now": an emergency button on a row of its own, red, a stop sign, a slow red glow */
+  .abtn.stop { background: #e5322d; box-shadow: 0 5px 0 #a51f1b, 0 0 0 4px rgba(229,50,45,.25); flex: 1 1 100%; height: 60px;
+    font-size: 22px; letter-spacing: .5px; display: flex; align-items: center; justify-content: center; gap: 12px;
+    animation: stopGlow 2.1s ease-in-out infinite; }
+  .abtn.stop::before { content: ''; width: 30px; height: 30px; flex: none; background: #fff6e0;
+    clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+    -webkit-mask: linear-gradient(#000 0 0) center/58% 18% no-repeat exclude, linear-gradient(#000 0 0);
+    mask: linear-gradient(#000 0 0) center/58% 18% no-repeat exclude, linear-gradient(#000 0 0); }
+  .abtn.stop:disabled { animation: none; }
+  @keyframes stopGlow { 0%, 100% { box-shadow: 0 5px 0 #a51f1b, 0 0 0 3px rgba(229,50,45,.18); } 50% { box-shadow: 0 5px 0 #a51f1b, 0 0 0 12px rgba(229,50,45,.38); } }
+  @media (prefers-reduced-motion: reduce) { .abtn.stop { animation: none; } }
   .abtn:disabled { opacity: .45; cursor: default; transform: none; }
   @media (max-height: 520px), (max-width: 430px) {
     .acard { padding: 10px 12px 6px; } .acard h2 { font-size: 22px; } .anet { font-size: 14px; }
@@ -1991,6 +2001,13 @@
     shadeEdge(p, 3, BAR_EDGE);
     rimOf(p, BAR_RIM, 2);
   }
+  const reduceMotion = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } })();
+  // a white stop sign (an octagon with a bar), for the emergency "Bedtime now" button
+  function stopSign(x, y, r) {
+    const octo = (rr2) => { const p = new Path2D(); for (let k = 0; k < 8; k++) { const a = Math.PI / 8 + k * Math.PI / 4; const px = x + Math.cos(a) * rr2, py = y + Math.sin(a) * rr2; k ? p.lineTo(px, py) : p.moveTo(px, py); } p.closePath(); return p; };
+    ctx.fillStyle = '#fff6e0'; ctx.fill(octo(r)); ctx.fillStyle = '#c4201c'; ctx.fill(octo(r * 0.78));
+    ctx.fillStyle = '#fff6e0'; ctx.fillRect(x - r * 0.48, y - r * 0.14, r * 0.96, r * 0.28);
+  }
   function barMoon(x, y, r, col) {                    // a crescent: the disc minus an offset bite
     const disc = new Path2D(); disc.arc(x, y, r, 0, Math.PI * 2);
     const bite = new Path2D(); bite.rect(x - r - 2, y - r - 2, 2 * r + 4, 2 * r + 4); bite.arc(x + r * 0.55, y - r * 0.4, r * 0.8, 0, Math.PI * 2);
@@ -2292,7 +2309,7 @@
     ctx.fillStyle = 'rgba(28,20,52,.55)'; ctx.fillRect(0, 0, W, H);
     if (modal.mode === 'admin') return;               // the admin panel is a DOM card (#admin) over this
     const narrow = W < H * 0.9;
-    const pw = narrow ? 440 : 560, ph = modal.mode === 'gate' || modal.mode === 'pin' ? 476 : 626;
+    const pw = narrow ? 440 : 560, ph = modal.mode === 'gate' || modal.mode === 'pin' ? 476 : 716;
     const s = Math.min((W - SAFE.l - SAFE.r - 16) / pw, (H - SAFE.t - SAFE.b - 16) / (ph + 10), 1.5);
     UI = { ox: W / 2 - pw / 2 * s, oy: (H - ph * s) / 2, s };
     ctx.save(); ctx.translate(UI.ox, UI.oy); ctx.scale(s, s);
@@ -2344,13 +2361,20 @@
         button('+5 min today', cx, 318, 320, 52, '#ff9a2e', () => ownChange('add', 5));
       }
       button('Start today again', cx, 384, 320, 52, '#4f9df7', () => ownChange('reset'));
-      // "Bedtime now": today's time is used up at once; a running game closes straight away (the owner's choice)
+      drawVersionChip(cx, 444);
+      button('Done', cx, 504, 200, 52, '#4fb659', closeModal);
+      // "Bedtime now": today's time is used up at once; a running game closes straight away (the owner's choice).
+      // It stands apart like an emergency button: under a dashed line, red, with a stop sign and a slow red glow.
+      ctx.strokeStyle = '#d9b57f'; ctx.lineWidth = 2.5; ctx.setLineDash([8, 8]);
+      ctx.beginPath(); ctx.moveTo(40, 548); ctx.lineTo(pw - 40, 548); ctx.stroke(); ctx.setLineDash([]);
+      text('Emergency stop', cx, 570, 18, '#c0392b', null, 'center', 700);
       if (!stopped) {
-        button('Bedtime now', cx, 456, 320, 60, '#e5322d', () => ownChange('stop'));
-        barMoon(cx - 128, 456, 13, '#fff6e0');
-      } else text('Everyone is asleep', cx, 456, 24, '#6b5bd6', null);
-      drawVersionChip(cx, 518);
-      button('Done', cx, 578, 200, 52, '#4fb659', closeModal);
+        const by = 632, bw2 = narrow ? 360 : 420, glow = reduceMotion ? 0.5 : 0.5 + 0.5 * Math.sin(time * 3);
+        ctx.fillStyle = `rgba(229,50,45,${0.18 + 0.22 * glow})`;
+        ctx.fill(rr(cx - bw2 / 2 - 4 - 8 * glow, by - 39 - 8 * glow, bw2 + 8 + 16 * glow, 78 + 16 * glow, 40));
+        button('      BEDTIME NOW', cx, by, bw2, 70, '#e5322d', () => ownChange('stop'));
+        stopSign(cx - bw2 / 2 + 40, by, 21);
+      } else text('Everyone is asleep', cx, 632, 24, '#6b5bd6', null);
     }
     ctx.restore();
     UI = { ox: 0, oy: 0, s: 1 };
@@ -3710,7 +3734,7 @@
     const again = document.createElement('button'); again.className = 'abtn again'; again.textContent = 'Start today again';
     again.onclick = () => { sfx.click(); adminDo(to, 'reset'); };
     // "Bedtime now": today's time is used up at once there; a game running on it closes straight away
-    const stop = document.createElement('button'); stop.className = 'abtn stop'; stop.textContent = 'Bedtime now';
+    const stop = document.createElement('button'); stop.className = 'abtn stop'; stop.textContent = 'BEDTIME NOW';
     stop.onclick = () => { sfx.click(); adminDo(to, 'stop'); };
     row2.append(plus, again, stop);
     box.append(row, row2);
