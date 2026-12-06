@@ -120,7 +120,7 @@
   .abtn.sel { background: #4fb659; box-shadow: 0 5px 0 #33853c; }
   .abtn.plus { background: #ff9a2e; box-shadow: 0 5px 0 #c8711a; }
   .abtn.again { background: #4f9df7; box-shadow: 0 5px 0 #2f74c4; }
-  .abtn.stop { background: #6b5bd6; box-shadow: 0 5px 0 #4b3da8; }
+  .abtn.stop { background: #e5322d; box-shadow: 0 5px 0 #a51f1b; }
   .abtn:disabled { opacity: .45; cursor: default; transform: none; }
   @media (max-height: 520px), (max-width: 430px) {
     .acard { padding: 10px 12px 6px; } .acard h2 { font-size: 22px; } .anet { font-size: 14px; }
@@ -2346,7 +2346,7 @@
       button('Start today again', cx, 384, 320, 52, '#4f9df7', () => ownChange('reset'));
       // "Bedtime now": today's time is used up at once; a running game closes straight away (the owner's choice)
       if (!stopped) {
-        button('Bedtime now', cx, 456, 320, 60, '#6b5bd6', () => ownChange('stop'));
+        button('Bedtime now', cx, 456, 320, 60, '#e5322d', () => ownChange('stop'));
         barMoon(cx - 128, 456, 13, '#fff6e0');
       } else text('Everyone is asleep', cx, 456, 24, '#6b5bd6', null);
       drawVersionChip(cx, 518);
