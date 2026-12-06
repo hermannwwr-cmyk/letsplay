@@ -73,8 +73,24 @@
   BB.save.skill = Math.max(0, Math.min(SKILL_MAX, BB.save.skill));
   const level = () => Math.max(0, Math.min(LEVELS.length - 1, Math.floor(BB.save.skill + 1e-6)));
   J.level = level;
+  // Callum mode (BB.callum: the hub's "Are you Callum?", a 3-year-old): every question is "how many got on?", 1 to
+  // 5, with an empty bus (the people on it get off first, quietly) or an empty tray. No written sum, the answer
+  // buttons show dots too, a wrong answer counts them all together, and his answers never move save.skill (the
+  // older child's level) nor the add/take-away mix. No special trips; the other rides count their things, 1-5,
+  // and skip their taking-away questions. Coins, tickets and stickers are shared, as before.
+  const CALLUM = !!BB.callum;
+  function callumQ(n0, icon) {
+    let k; do k = BB.randInt(1, 5); while (k === J.callumLast && Math.random() < 0.85);   // rarely the same twice
+    J.callumLast = k;
+    const q = { kind: 'add', n: 0, k, answer: k, pre: icon ? 0 : -(n0 | 0), tries: 0, callum: true };
+    if (icon) q.icon = icon;
+    q.choices = makeChoices(q);
+    return q;
+  }
+  const CALLUM_THINGS = { bags: 'bags', fighter: 'firefighters', teddy: 'teddy bears', icecream: 'ice creams', car: 'cars', window: 'windows' };
   // after a right answer: tries = wrong tries before it
   function learn(q) {
+    if (q.callum) return;                     // Callum's answers leave the older child's level alone
     const t = q.tries | 0, s0 = +BB.save.skill || 0;
     BB.save.skill = Math.max(0, Math.min(SKILL_MAX, t === 0 ? s0 + SKILL_UP : t >= 2 ? s0 - SKILL_DOWN : s0));
     J.sinceZero = q.answer === 0 ? 0 : (J.sinceZero == null ? 9 : J.sinceZero) + 1;
@@ -86,6 +102,7 @@
   // n0 = passengers on the bus now. Returns {kind, pre, n, k, answer, choices}.
   // pre: people who get on (> 0) or off (< 0) first, without a question, so the question starts from a good group.
   function makeQuestion(n0, avoid) {
+    if (CALLUM) return callumQ(n0);
     const lv = level(), L = LEVELS[lv], first = !(BB.save.questions | 0);
     // A fair mix: an empty bus (the first stop of a job) always picks people up; never more than two taking-away
     // questions in a row, nor more than three adding ones (J.kinds = the last bus questions answered).
@@ -128,6 +145,7 @@
   function makeChoices(q) {
     const a = q.answer;
     const tryRange = (lo, hi) => [a - 2, a - 1, a].filter((s) => s >= lo && s + 2 <= hi);
+    if (q.callum) { const c0 = BB.pick(tryRange(1, 5)); return BB.shuffle([c0, c0 + 1, c0 + 2]); }   // 1-5 only
     let starts = q.kind === 'add' ? tryRange(q.n, 10) : tryRange(0, q.n);
     if (!starts.length) starts = tryRange(0, 10);
     const s = BB.pick(starts);
@@ -137,6 +155,7 @@
 
   // An adding question with k from kMin up to kMaxWanted (a group getting on), inside this level's limits.
   function makeAddQuestion(n0, kMin, kMaxWanted) {
+    if (CALLUM) return callumQ(n0);
     const L = LEVELS[level()];
     let n = n0;
     const hiN = Math.max(1, Math.min(7, L.tot - kMin));
@@ -179,6 +198,7 @@
   function morning() { const t = dayT(); return !nightNow() && t >= 0.03 && t <= 0.3; }
   function midday() { const t = dayT(); return !nightNow() && t > 0.3 && t <= 0.55; }
   function pickTheme() {
+    if (CALLUM) return null;                                        // Callum mode: everyday jobs only
     if (level() < 1 || (BB.save.jobsDone | 0) < 3) return null;     // the first jobs stay close to home
     if ((J.sinceSpecial == null ? 2 : J.sinceSpecial) < 2 || Math.random() > 0.5) return null;
     if (friendsOut()) return null;                                  // friends are out driving: stay with them (no themed trip away)
@@ -1048,6 +1068,11 @@
   .bbq-btn:nth-child(2) { background: #f5b83d; box-shadow: inset -5px -6px 0 rgba(0,0,0,.12), 0 6px 0 #c98f1c; }
   .bbq-btn:nth-child(3) { background: #b07ad8; box-shadow: inset -5px -6px 0 rgba(0,0,0,.12), 0 6px 0 #8a55b4; }
   .bbq-btn.pressed { transform: translateY(4px); }
+  /* Callum mode: bigger buttons, the number with its dots under it (two rows past 3), no written sum */
+  .bbq.callum .bbq-btn { width: 104px; height: 112px; font-size: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+  .bbq-bdots { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; width: 66px; pointer-events: none; }
+  .bbq-bdots i { width: 15px; height: 15px; border-radius: 50%; background: #fff; box-shadow: inset -2px -2px 0 rgba(0,0,0,.12); }
+  .bbq.callum .bbq-sum { min-height: 0; }
   .bbq-btn.shake { animation: bbq-shake .45s; }
   @keyframes bbq-shake { 20%, 60% { transform: translateX(-8px) rotate(-4deg); } 40%, 80% { transform: translateX(8px) rotate(4deg); } }
   .bbq-btn.yes { animation: bbq-pop .5s; box-shadow: 0 0 0 6px #ffd45c, 0 6px 0 rgba(0,0,0,.2); }
@@ -1121,6 +1146,8 @@
     .bbq-dots { grid-template-columns: repeat(5, 16px); gap: 1px 2px; }
     .bbq-dots i { width: 16px; height: 18px; }
     .bbq-btn { width: 64px; height: 64px; font-size: 38px; border-radius: 20px; }
+    .bbq.callum .bbq-btn { width: 76px; height: 84px; font-size: 40px; gap: 4px; }
+    .bbq-bdots { width: 52px; gap: 4px; } .bbq-bdots i { width: 12px; height: 12px; }
     .bbq-say { width: 56px; height: 56px; }
     .bbj { font-size: 36px; padding: 8px 20px; top: 20%; gap: 8px; } .bbj .pip { width: 42px; height: 36px; } .bbj .pip canvas.tk { width: 42px; height: 32px; }
     .bbj .cup, .bbj .cup svg { width: 46px; height: 46px; } .bbj .cup:not(.on) svg { width: 40px; height: 40px; }
@@ -1201,6 +1228,7 @@
     const mode = q.icon || (q.what === 'bags' ? 'bags' : 'people');
     const pic = (i) => mode === 'bags' ? suitcase(lookOf(i)) : ICONS[mode] ? ICONS[mode](lookOf(i)) : '';
     const dots = (n, from = 0) => '<span class="bbq-dots">' + Array.from({ length: n }, (_, i) => `<i>${mode === 'people' ? '' : pic(from + i)}</i>`).join('') + '</span>';
+    if (q.callum) { sumEl.innerHTML = `<span class="bbq-term ans" data-p="ask"><b>?</b></span>`; return; }   // no written sum
     sumEl.innerHTML =
       `<span class="bbq-term n1" data-p="n1"><b>${q.n}</b>${dots(q.n)}</span>` +
       `<span class="bbq-term op" data-p="n2"><b>${q.kind === 'add' ? '+' : MINUS}</b></span>` +
@@ -1226,16 +1254,17 @@
   let tapped = [];                  // seats the child has tapped to count, in order
 
   // q.what 'bags' = the question counts suitcases (an airport job, every traveller has one); q.word = a themed group
-  const nPhrase = (n, q) => q && q.text ? q.text.n : q && q.what === 'bags' ? `${n} ${plural(n, 'suitcase is', 'suitcases are')} on the bus.` : `${n} ${plural(n, 'friend is', 'friends are')} on the bus.`;
+  const nPhrase = (n, q) => q && q.callum ? '' : q && q.text ? q.text.n : q && q.what === 'bags' ? `${n} ${plural(n, 'suitcase is', 'suitcases are')} on the bus.` : `${n} ${plural(n, 'friend is', 'friends are')} on the bus.`;
   const kPhrase = (q) => {
     if (q.text) return q.text.k;
+    if (q.callum) return BB.pick(['Here come some friends!', 'Look! Friends are getting on!', 'Some friends get on!']);   // (no number: that's the question)
     if (q.what === 'bags') return q.kind === 'add' ? `${q.k} more ${plural(q.k, 'suitcase comes', 'suitcases come')} on.` : `${q.k} ${plural(q.k, 'suitcase goes', 'suitcases go')} off.`;
     if (q.word && q.kind === 'add') return `${q.k} ${plural(q.k, q.word[0], q.word[1])} ${plural(q.k, 'gets', 'get')} on.`;
     return q.kind === 'add' ? `${q.k} more ${plural(q.k, 'gets', 'get')} on.` : `${q.k} ${plural(q.k, 'gets', 'get')} off.`;
   };
-  const askPhrase = (q) => q.text ? q.text.ask : q.what === 'bags' ? (q.kind === 'add' ? 'How many suitcases are on the bus now?' : 'How many suitcases are left?')
+  const askPhrase = (q) => q.text ? q.text.ask : q.callum ? 'How many friends got on?' : q.what === 'bags' ? (q.kind === 'add' ? 'How many suitcases are on the bus now?' : 'How many suitcases are left?')
     : q.kind === 'add' ? 'How many are on the bus now?' : 'How many are left on the bus?';
-  J.sentence = (q) => `${nPhrase(q.n, q)} ${kPhrase(q)} ${askPhrase(q)}`;
+  J.sentence = (q) => q.callum ? askPhrase(q) : `${nPhrase(q.n, q)} ${kPhrase(q)} ${askPhrase(q)}`;
 
   // Seat states on the card: '' empty, 'full', 'new' (just got on), 'gone' (just got off).
   function setSeat(i, state) {
@@ -1309,8 +1338,10 @@
     const sayBtn = BB.el('button', 'bbq-say', row, SPEAKER);
     sayBtn.setAttribute('aria-label', 'Say it again');
     BB.tap(sayBtn, () => { if (J.phase === 'question' && !J.teaching && !q.done) { seq++; sayNow(J.sentence(q)); } });
+    if (q.callum) card.classList.add('callum');
     btnEls = q.choices.map((v) => {
-      const b = BB.el('button', 'bbq-btn', ask, String(v));
+      // (Callum mode: the number with that many dots under it)
+      const b = BB.el('button', 'bbq-btn', ask, q.callum ? `${v}<span class="bbq-bdots">${'<i></i>'.repeat(v)}</span>` : String(v));
       b.dataset.v = v;
       BB.tap(b, () => answer(q, v, b));
       return b;
@@ -1424,14 +1455,16 @@
       if (!alive()) return;
     }
     if (q.what === 'bags') { await say('Every traveller has one suitcase. Let\'s count the suitcases!'); if (!alive()) return; }
-    // the story, told while it happens
-    for (let i = 0; i < q.n; i++) light(i, true);
-    showSum('n1'); litSum('n1'); showCount(q.n);
-    await say(nPhrase(q.n, q));
-    hideCount();
-    for (let i = 0; i < q.n; i++) light(i, false);
-    litSum(null);
-    if (!alive()) return;
+    // the story, told while it happens (Callum mode: the bus is empty, so it starts with the friends getting on)
+    if (!q.callum) {
+      for (let i = 0; i < q.n; i++) light(i, true);
+      showSum('n1'); litSum('n1'); showCount(q.n);
+      await say(nPhrase(q.n, q));
+      hideCount();
+      for (let i = 0; i < q.n; i++) light(i, false);
+      litSum(null);
+      if (!alive()) return;
+    }
     showSum('n2'); litSum('n2');
     // the child waves each friend aboard, or says goodbye to each one, with a tap (BB.hands); then the story says it
     const onSeat = (seat) => { if (card) setSeat(seat, 'new'); };
@@ -1496,7 +1529,7 @@
   const XMAS_PRAISE = ['Ho ho ho! Well done!', 'Merry counting!', 'Jingle jingle, you got it!'];
   let lastPraise = '';
   const praise = () => { let p; do p = BB.pick(BB.xmas && Math.random() < 0.6 ? XMAS_PRAISE : PRAISE); while (p === lastPraise); lastPraise = p; return p; };
-  const sumWords = (q) => q.kind === 'add' ? `${q.n} plus ${q.k} makes ${q.answer}!` : `${q.n} take away ${q.k} leaves ${q.answer}!`;
+  const sumWords = (q) => q.callum ? `${q.answer}!` : q.kind === 'add' ? `${q.n} plus ${q.k} makes ${q.answer}!` : `${q.n} take away ${q.k} leaves ${q.answer}!`;
   async function answer(q, v, btn) {
     if (!card || J.teaching || q.done || card.classList.contains('wait')) return;
     seq++;                                       // stop any counting voice
@@ -1509,7 +1542,7 @@
       BB.save.questions = (BB.save.questions | 0) + 1; learn(q); BB.saveNow();
       J.lastKey = qKey(q);
       J.recent = (J.recent || []).concat(J.lastKey).slice(-5);
-      if (!q.icon) J.kinds = (J.kinds || []).concat(q.kind).slice(-3);   // bus questions only (vehicle scenes have an icon)
+      if (!q.icon && !q.callum) J.kinds = (J.kinds || []).concat(q.kind).slice(-3);   // bus questions only (vehicle scenes have an icon)
       const cash = (q.tries ? CASH_STOP_RETRY : CASH_STOP) + (q.bonus ? 1 : 0);   // +1 for stopping in the rain
       // celebrate: every friend on the bus bounces, coins fly to the cash counter
       clearMarks();
@@ -1524,7 +1557,8 @@
       q.tries++;
       btn.classList.remove('shake'); void btn.offsetWidth; btn.classList.add('shake');
       BB.sfx.wrong();
-      if (q.tries === 1) await countTogether(q);             // 1st: the child counts, Mina points
+      if (q.callum) await J.teach(q, 'show');                // Callum mode: "Let's count together!" and Mina counts them all
+      else if (q.tries === 1) await countTogether(q);        // 1st: the child counts, Mina points
       else await J.teach(q, q.tries === 2 ? 'wrong' : 'show'); // 2nd: Mina walks through it (no total); 3rd+: she shows it all
     }
   }
@@ -1614,6 +1648,13 @@
     const demoSeat = (count) => { if (q.demo && card) { BB.bus.passengers = count; BB.sfx.pop(); } };
     const done = () => { litSum(null); fillSum(a); };
     const run = async () => {
+      if (q.callum) {                                       // Callum mode: count them all together, then ask again
+        if (!await step("Let's count together!")) return;
+        for (let i = 0; i < a; i++) if (!await countSeat(i, i + 1)) return;
+        if (!await step(`${a}! Can you find ${a}?`, 300)) return;
+        if (ok()) await finishTeach(q);
+        return;
+      }
       const intro = mode === 'demo' ? (q.kind === 'add' ? 'Let me show you how to count on!' : 'Let me show you how to take away!') : "Let's count together!";
       if (!await step(intro)) return;
       if (q.kind === 'add') {
@@ -1687,7 +1728,7 @@
     endTeach(true);
     card.classList.add('hint');
     card.classList.remove('wait');
-    await say(q && q.kind === 'sub' ? 'So how many are left?' : 'So how many now?');
+    await say(q && q.callum ? askPhrase(q) : q && q.kind === 'sub' ? 'So how many are left?' : 'So how many now?');
   }
   // A tap on the card skips the teaching scene (the worked example just ends; the story carries on).
   function skipTeach() {
@@ -2260,6 +2301,11 @@
   // A question about the vehicle's things: kind 'add' or 'sub' (sub becomes add before taking away is learned),
   // n0 = how many there are now (null = pick), within this level's limits and 0-10.
   function sceneQ(kind, n0, words, icon) {
+    if (CALLUM) {                             // Callum mode: the things come one by one onto an empty tray, 1-5
+      const q = callumQ(0, icon), w = CALLUM_THINGS[icon] || 'things';
+      q.text = { n: '', k: `Here come the ${w}!`, ask: `How many ${w}?` };
+      return q;
+    }
     const lv = level(), L = LEVELS[lv];
     if (kind === 'sub' && !(L.sub > 0)) kind = 'add';
     let n = n0, k;
@@ -2324,7 +2370,7 @@
         await wait(350); if (!alive()) return;
         for (let i = 0; i < q.n; i++) light(i, true);
         showSum('n1'); litSum('n1');
-        await say(q.text.n);
+        if (q.text.n) await say(q.text.n);
         for (let i = 0; i < q.n; i++) light(i, false);
         litSum(null); if (!alive() || !card) return;
         showSum('n2'); litSum('n2');
@@ -3058,13 +3104,13 @@
       const home = legTo(spot, spots('picnic'), [spot]);
       L.push({ to: home, go: `Now take ${riders} home!`, run: async (ok) => {
         hatch(true);
-        const qb = legQ('sub', carry.bags, WORDS.bagsIn, 'bags'); qb.scene = bagScene(); await askScene(qb); if (!ok()) return;
+        if (!CALLUM) { const qb = legQ('sub', carry.bags, WORDS.bagsIn, 'bags'); qb.scene = bagScene(); await askScene(qb); if (!ok()) return; }
         hatch(false); hopOut(fam, who); await say(fr ? (fr.taxi ? fr.taxi[1] : fr.bye) : 'Thank you, taxi! Bye bye!');
       } });
     } else if (kind === 'fire') {
       const station = place('fireStation');      // (the drive back only when the station is just down the road)
       L.push({ to: spot, start: BB.pick([`Fire engine! There's smoke${where(spot)}! Siren on, let's go!`, `Nee naw, nee naw! Smoke${where(spot)}! Let's go, fire engine!`]), onGo: () => siren(true), run: async (ok) => {
-        const subOk = LEVELS[level()].sub > 0, qw = subOk ? legQ('sub', null, WORDS.windows, 'window') : null;
+        const subOk = LEVELS[level()].sub > 0 && !CALLUM, qw = subOk ? legQ('sub', null, WORDS.windows, 'window') : null;
         const fs = fireScene(qw ? qw.n : 4);
         await say("We're here! Ladder up!"); ladder(true); if (!ok()) return;
         const qf = legQ('add', null, WORDS.fighters, 'fighter'); qf.scene = fs.fighters;
@@ -3095,7 +3141,7 @@
         const q = legQ('add', null, WORDS.teddies, 'teddy'); q.scene = teddyScene(); await askScene(q); carry.teddies = q.answer;
       } });
       L.push({ to: dest, go: toClinic ? 'Off to the clinic!' : `The knee is better! Let's take ${pf.name} home!`, run: async (ok) => {
-        const qt = legQ('sub', carry.teddies, (q0) => WORDS.teddies(q0, toClinic ? ' at the clinic' : ' nearby'), 'teddy'); qt.scene = teddyScene(); await askScene(qt); if (!ok()) return;
+        if (!CALLUM) { const qt = legQ('sub', carry.teddies, (q0) => WORDS.teddies(q0, toClinic ? ' at the clinic' : ' nearby'), 'teddy'); qt.scene = teddyScene(); await askScene(qt); if (!ok()) return; }
         for (const m of J.waiting.splice(0)) { m.userData.jump = 1; J.extras.push(m); BB.later(900, () => walkAway(m)); }   // the children, each with a teddy
         hopOut(1, patient); await say(`All better! Thank you, ambulance!`);
       } });
@@ -3153,7 +3199,7 @@
         const ys = yardScene(lot);
         const yw = (q0) => WORDS.yard(q0, lot);
         const q = legQ('add', null, yw, 'car'); q.scene = ys; await askScene(q); if (!ok()) return;
-        if (LEVELS[level()].sub > 0) { const q2 = legQ('sub', q.answer, yw, 'car'); q2.scene = ys; await askScene(q2); }
+        if (LEVELS[level()].sub > 0 && !CALLUM) { const q2 = legQ('sub', q.answer, yw, 'car'); q2.scene = ys; await askScene(q2); }
       } });
     }
     return L;

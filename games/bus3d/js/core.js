@@ -8,6 +8,8 @@
   const BB = window.BB = window.BB || {};
 
   BB.HUB = /[?&]hub=1\b/.test(location.search) && window.parent !== window;
+  // Callum mode (the hub asked "Are you Callum?", a 3-year-old): counting 1-5 only, no written sums; only in the hub
+  BB.callum = BB.HUB && /[?&]callum=1\b/.test(location.search);
   BB.held = false;                       // true while the hub covers us ("turn me sideways") or the page is hidden
 
   // ---------- config ----------

@@ -1052,7 +1052,7 @@
     save = save || BB.save;
     if (save.busType && save.busType !== B.type) B.setType(save.busType);
     if (save.routeNo != null && String(save.routeNo) !== B.routeNo) B.setRouteNumber(save.routeNo);
-    B.assist = !!save.assist;
+    B.assist = !!save.assist || !!BB.callum;           // (Callum mode: the lane helper stays on)
     B.setPaint(save.paint);
     const st = Array.isArray(save.stickers) ? save.stickers : [];
     for (let i = 0; i < 3; i++) {
@@ -2620,7 +2620,7 @@
   }
   B.updateCamera = updateCamera;
 
-  B.assist = !!BB.save.assist;
+  B.assist = !!BB.save.assist || !!BB.callum;
   B.build = function () {
     B.washBay = W().washBay || null;
     B.dirt = BB.clamp(+BB.save.dirt || 0, 0, 1);

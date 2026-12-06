@@ -116,9 +116,9 @@ export class Room {
 //
 //  device -> relay                                        relay -> device
 //   {t:'hello', dev, kind, name:[v,ts], s:{...}, st}       {t:'you', rec}         its own record (merged)
-//   {t:'set', to: dev|'*', f:{limit, extra, reset, name}}  {t:'dev', rec}         a changed record (to that device
+//   {t:'set', to: dev|'*', f:{limit, extra, reset, stop, name}} {t:'dev', rec}    a changed record (to that device
 //   {t:'add', to: dev|'*', n, day, ts}  (+n min today)                             and to watchers)
-//   {t:'st', st:{left, used, limit, extra, day, screen}}   {t:'list', devs:[rec]} to a watcher
+//   {t:'st', st:{left, used, limit, extra, day, screen, stop}} {t:'list', devs:[rec]} to a watcher
 //   {t:'watch', on}  (an admin panel is open)              {t:'poll'}             please send your status now
 //   {t:'forget', id} (an offline device)                   {t:'gone', id}         to watchers
 //   {t:'ping'}                                             {t:'pong'}
@@ -127,7 +127,9 @@ export class Room {
 //  ADMIN_PIN var from wrangler.toml; without the right one they are ignored (5 wrong tries a minute per
 //  connection, then even the right one waits). A device's own hello, status and own settings need no PIN.
 //  The PIN is also in the app's public code, so it keeps children out, not a determined adult.
-//  s fields: limit [0|10|15|20|30, ts]; extra [{day, n: 0..60}, ts]; reset [{day}, ts] ("start today again").
+//  s fields: limit [0|10|15|20|30, ts]; extra [{day, n: 0..60}, ts]; reset [{day}, ts] ("start today again");
+//  stop [{day}, ts] ("Bedtime now": nothing left that day, unless an extra or reset for that day is newer; the
+//  device works that out, the relay only keeps the newest stamp). Older apps ignore the stop field.
 //  A '*' set also keeps the limit as the family's, which a device joining later takes if it is newer.
 // =====================================================================
 const FAM_MAX_DEVICES = 50;            // devices listed; a new one replaces the one seen longest ago
@@ -160,7 +162,7 @@ function famField(key, f) {
   if (!v || typeof v !== 'object') return null;
   const day = famDay(v.day); if (!day) return null;
   if (key === 'extra') { const n = famInt(v.n, 0, 60); return n === null ? null : [{ day, n }, ts]; }
-  if (key === 'reset') return [{ day }, ts];
+  if (key === 'reset' || key === 'stop') return [{ day }, ts];
   return null;
 }
 function famStatus(st) {
@@ -169,7 +171,7 @@ function famStatus(st) {
   return {
     day, left: st.left === null ? null : famInt(st.left, 0, 7200), used: famInt(st.used, 0, 86400) || 0,
     limit: LIMITS.includes(st.limit) ? st.limit : 0, extra: famInt(st.extra, 0, 60) || 0,
-    screen: SCREENS.includes(st.screen) ? st.screen : 'other', at: Date.now(),
+    screen: SCREENS.includes(st.screen) ? st.screen : 'other', stop: st.stop === true, at: Date.now(),
   };
 }
 const newer = (a, b) => !!b && (!a || b[1] > a[1]);
@@ -234,7 +236,7 @@ export class Family {
   }
   merge(r, f, withName) {
     let changed = false;
-    for (const k of ['limit', 'extra', 'reset']) {
+    for (const k of ['limit', 'extra', 'reset', 'stop']) {
       const v = famField(k, f && f[k]);
       if (v && newer(r.s[k], v)) { r.s[k] = v; changed = true; }
     }

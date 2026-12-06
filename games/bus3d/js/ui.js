@@ -993,6 +993,12 @@
   U.input = () => { const c = current(); return { throttle: c.throttle, steer: c.steer, go: c.throttle > 0.25, back: c.throttle < -0.25, left: c.steer < -0.3, right: c.steer > 0.3 }; };
   // Lane helper (BB.bus.assist, saved as save.assist): the HUD toggle and the garage's tiles both use this.
   U.setAssist = function (on, quiet) {
+    if (BB.callum) {                                   // Callum mode: changes this ride only, never the shared save
+      if (BB.bus) BB.bus.assist = !!on;
+      BB.emit('assist:changed', { on: !!on });
+      if (!quiet) { BB.sfx.pop(); BB.say(on ? 'Lane helper on!' : 'Lane helper off!'); }
+      return;
+    }
     if (!quiet) { BB.save.assistChosen = true; autoAssist = false; }   // (a grown-up chose in the garage's Settings)
     BB.save.assist = !!on; BB.saveNow();
     if (BB.bus) BB.bus.assist = !!on;
@@ -1016,7 +1022,7 @@
   let autoAssist = false;
   U.afterBus = function () {
     autoAssist = !BB.save.assistChosen;
-    U.setAssist(autoAssist ? true : !!BB.save.assist, true);
+    U.setAssist(autoAssist || BB.callum ? true : !!BB.save.assist, true);   // (Callum mode: always on)
   };
   U.facingAway = () => facing && driving;
 

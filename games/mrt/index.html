@@ -602,6 +602,11 @@
   .ans:active { transform: translateY(4px); box-shadow: 0 2px 0 #d3deea; }
   .ans.wrong { background: #ffe1dd; border-color: var(--bad); opacity: .5; animation: shake .4s; }
   .ans.right { background: #d9f7e1; border-color: var(--good); }
+  .ans.nudge { animation: shake .4s; }
+  /* Callum mode (in the app only): the number with its dots, no mode choice on the start screen */
+  .ans .adots { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; width: 3.4em; margin: 4px auto 0; font-size: 14px; }
+  .ans .adots i { width: 1em; height: 1em; border-radius: 50%; background: var(--line); }
+  html.callum #modeList, html.callum #modeHead { display: none; }
   @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-8px)} 75%{transform:translateX(8px)} }
   .spark { position: fixed; z-index: 20; font-size: 22px; line-height: 1; pointer-events: none; }
   .stars.bump { animation: starBump .4s ease-out; }
@@ -806,7 +811,7 @@
   <h2>1. Pick your MRT line</h2>
   <div class="lines" id="lineList"></div>
 
-  <h2>2. What happens at each station?</h2>
+  <h2 id="modeHead">2. What happens at each station?</h2>
   <div class="choices" id="modeList">
     <button class="pill sel" data-mode="add">➕ Get on<small>adding</small></button>
     <button class="pill" data-mode="sub">➖ Get off<small>taking away</small></button>
@@ -1014,6 +1019,10 @@
   // Hub mode: inside the all-in-one app (?hub=1 in an iframe). The hub owns play time, its settings and
   // the sleep screen; the game takes its time from the hub's {hub:'time'} messages (no limit until one comes).
   const HUB = /[?&]hub=1\b/.test(location.search) && window.parent !== window;
+  // Callum mode (the app asked "Are you Callum?", a 3-year-old): an empty train, 1 to 5 people get on, "How many
+  // people got on the train?", no written sum, dots on the answers, and a wrong answer counts them all together
+  const CALLUM = HUB && /[?&]callum=1\b/.test(location.search);
+  if (CALLUM) document.documentElement.classList.add("callum");
   const toHub = msg => { try { window.parent.postMessage(msg, "*"); } catch {} };
   const hubT = { limit: 0, left: Infinity, used: 0 };
   let hubSlept = false;
@@ -1346,6 +1355,13 @@
 
   // ---- questions ----
   function makeQuestion() {
+    if (CALLUM) {
+      let b, guard = 0;
+      do b = rand(1, 5); while ("c" + b === S.last && guard++ < 20);
+      S.last = "c" + b;
+      const s0 = pick([b - 2, b - 1, b].filter(v => v >= 1 && v + 2 <= 5));
+      return { a: 0, b, op: "+", ans: b, opts: shuffle([s0, s0 + 1, s0 + 2]), callum: true };
+    }
     const op = S.mode === "mix" ? pick(["+", "-"]) : (S.mode === "add" ? "+" : "-");
     // Easy level only: every number in the question and answer is 10 or less.
     let a, b, key, guard = 0;
@@ -1889,10 +1905,11 @@
     }
     const ppl = q.a === 1 ? "is <b>1</b> person" : `are <b>${q.a}</b> people`;
     const verb = q.b === 1 ? "gets" : "get";
-    $("story").innerHTML = q.op === "+"
+    $("story").innerHTML = q.callum ? `The train is empty.<br>People get on at <b>${station}</b>!`
+      : q.op === "+"
       ? `There ${ppl} on the train.<br><b>${q.b}</b> more ${verb} on at <b>${station}</b>.`
       : `There ${ppl} on the train.<br><b>${q.b}</b> ${verb} off at <b>${station}</b>.`;
-    $("equation").innerHTML = `${q.a} ${q.op === "+" ? "+" : "−"} ${q.b} = <span class="q">?</span>`;
+    $("equation").innerHTML = q.callum ? `<span class="q">?</span>` : `${q.a} ${q.op === "+" ? "+" : "−"} ${q.b} = <span class="q">?</span>`;
     $("answers").innerHTML = "";
 
     await sleep(slow(700)); // doors finish opening
@@ -1904,11 +1921,13 @@
     await sleep(slow(500));
     if (gen !== S.gen) return;
 
-    $("story").innerHTML += q.op === "+" ? " How many now?" : " How many are left?";
+    if (q.callum) $("story").innerHTML = `People got on at <b>${station}</b>.<br>How many got on?`;
+    else $("story").innerHTML += q.op === "+" ? " How many now?" : " How many are left?";
     const box = $("answers");
     q.opts.forEach(v => {
       const b = document.createElement("button");
       b.className = "ans"; b.textContent = v;
+      if (q.callum) b.innerHTML = `${v}<span class="adots">${"<i></i>".repeat(v)}</span>`;
       b.onclick = () => answer(v, b);
       box.appendChild(b);
     });
@@ -1922,9 +1941,10 @@
   const storyLine = () => {
     const q = S.q, st = S.line.stations[S.at];
     const v = q.b === 1 ? "gets" : "get";
+    if (q.callum) return `The train is empty. People get on at ${st}!`;
     return q.op === "+" ? `${q.a} on the train. ${q.b} more ${v} on at ${st}.` : `${q.a} on the train. ${q.b} ${v} off at ${st}.`;
   };
-  const askLine = () => S.q.op === "+" ? `What is ${S.q.a} plus ${S.q.b}?` : `What is ${S.q.a} take away ${S.q.b}?`;
+  const askLine = () => S.q.callum ? "How many people got on the train?" : S.q.op === "+" ? `What is ${S.q.a} plus ${S.q.b}?` : `What is ${S.q.a} take away ${S.q.b}?`;
   function speakQ() {
     if (!S.q || S.busy) return;
     say(`${storyLine()} ${askLine()}`);
@@ -1933,6 +1953,7 @@
   function answer(v, btn) {
     if (S.busy) return;
     const q = S.q;
+    if (v !== q.ans && q.callum) return countTogether(btn);
     if (v !== q.ans) {
       S.tries++;
       btn.classList.add("wrong"); btn.disabled = true;
@@ -1946,15 +1967,15 @@
     btn.classList.add("right");
     if (S.tries === 0) S.stars++;
     $("starCount").textContent = `⭐ ${S.stars}`;
-    $("equation").innerHTML = `${q.a} ${q.op === "+" ? "+" : "−"} ${q.b} = <span class="q" style="border-color:var(--good);color:var(--good)">${q.ans}</span>`;
+    $("equation").innerHTML = (q.callum ? "" : `${q.a} ${q.op === "+" ? "+" : "−"} ${q.b} = `) + `<span class="q" style="border-color:var(--good);color:var(--good)">${q.ans}</span>`;
     $("feedback").className = "feedback good";
     const cheer = pick(CHEERS);
-    $("feedback").textContent = `${cheer} ${q.a} ${q.op === "+" ? "+" : "−"} ${q.b} = ${q.ans} ${S.tries === 0 ? "⭐" : ""}`;
+    $("feedback").textContent = q.callum ? `${cheer} ${q.ans} ${S.tries === 0 ? "⭐" : ""}` : `${cheer} ${q.a} ${q.op === "+" ? "+" : "−"} ${q.b} = ${q.ans} ${S.tries === 0 ? "⭐" : ""}`;
     sfx.right();
     sparkle(btn, S.tries === 0);
     document.querySelectorAll("#scene .pax .n").forEach(n => n.remove()); // clear tap-to-count numbers
     setTally(`🧑 ${q.ans}`, true);
-    const said = say(`${cheer} ${q.a} ${q.op === "+" ? "plus" : "take away"} ${q.b} is ${q.ans}!`);
+    const said = say(q.callum ? `${cheer} ${q.ans} ${q.ans === 1 ? "person" : "people"}!` : `${cheer} ${q.a} ${q.op === "+" ? "plus" : "take away"} ${q.b} is ${q.ans}!`);
 
     const gen = S.gen;
     Promise.all([said, sleep(3200)]).then(() => {
@@ -1963,6 +1984,29 @@
     });
   }
 
+  // Callum mode, a wrong answer: no red, no "try again"; the train counts everyone on board with him (a number on
+  // each person, said aloud), then asks again
+  async function countTogether(btn) {
+    const gen = S.gen;
+    S.tries++; S.busy = true;
+    btn.classList.remove("nudge"); void btn.offsetWidth; btn.classList.add("nudge");
+    sfx.wrong();
+    $("feedback").className = "feedback"; $("feedback").textContent = "Let's count together!";
+    document.querySelectorAll("#scene .pax .n").forEach(n => n.remove());
+    S.counted = 0;
+    await say("Let's count together!");
+    for (const p of document.querySelectorAll("#carriage .pax")) {
+      if (gen !== S.gen) return;
+      await sleep(slow(450));
+      countTap(p);
+      await sleep(slow(450));
+    }
+    if (gen !== S.gen) return;
+    await sleep(slow(300));
+    S.busy = false;
+    $("feedback").textContent = "";
+    say(`${S.counted}! ${askLine()}`);
+  }
   // A right answer: sparkles burst from the button, and a first-try star flies up to the ⭐ count.
   function sparkle(from, star) {
     const count = $("starCount"), a = from.getBoundingClientRect(), cx = a.left + a.width / 2, cy = a.top + a.height / 2;
@@ -2057,7 +2101,7 @@
   // One passenger at a time (slightly overlapping). The bubble counts how many get on/off
   // (➕ 1, 2, 3), not the total, so the answer isn't given away.
   async function movePassengers(q, gen) {
-    const sign = q.op === "+" ? "➕" : "➖";
+    const sign = q.callum ? "🧑" : q.op === "+" ? "➕" : "➖";
     let k = 0;
     setTally(`${sign} 0`);
     const group = q.op === "+"
@@ -2664,6 +2708,7 @@
   if (HUB) {
     const hc = $("homeClock");
     document.documentElement.classList.add("hub"); // hub-only layout tweaks (see the CSS)
+    if (CALLUM) { const h = document.querySelector("#home h2"); if (h) h.textContent = "Pick your MRT line"; } // (no step 2 in Callum mode)
     hc.classList.add("hub-exit");
     document.body.appendChild(hc); // out of #home, so it can show on the end screens too
     $("home").classList.add("hub-room");

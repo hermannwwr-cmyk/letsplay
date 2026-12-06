@@ -69,6 +69,9 @@
   // =====================================================================
   // Hub mode (inside the all-in-one app); see "Hub mode" further down.
   const HUB = /[?&]hub=1\b/.test(location.search) && window.parent !== window;
+  // Callum mode (the app asked "Are you Callum?", a 3-year-old): only the easiest games on the menu, and Count
+  // counts 1 to 5 with dots on the answers and counts together after a wrong answer. Only in the app.
+  const CALLUM = HUB && /[?&]callum=1\b/.test(location.search);
   let audio = null, muted = false;
   let hubHeld = false; // hub mode: the app's "turn me sideways" card covers the game, so it stands still
   let hubPaused = false; // hub mode: the app is closing the frame, so everything stays silent
@@ -1432,7 +1435,10 @@
   // The menu shows 6 cards per page; arrows (or swipe-free arrow keys) flip pages.
   const PER_PAGE = 6;
   let menuPage = 0;
-  const pageCount = () => Math.ceil(GAMES.length / PER_PAGE);
+  // Callum mode shows only these (no sums, nothing to read or plan ahead): one page
+  const CALLUM_GAMES = ['catch', 'boop', 'match', 'count', 'stack'];
+  const menuGames = () => (CALLUM ? GAMES.filter(g => CALLUM_GAMES.includes(g.key)) : GAMES);
+  const pageCount = () => Math.ceil(menuGames().length / PER_PAGE);
   // menuDrag: how far the cards follow the finger during a swipe.
   // menuSlide: leftover offset that eases back to 0, so a new page slides in.
   let menuDrag = 0, menuSlide = 0;
@@ -1509,7 +1515,7 @@
       drawLogo();
 
       if (menuPage >= pageCount()) menuPage = 0;
-      const pageGames = GAMES.slice(menuPage * PER_PAGE, menuPage * PER_PAGE + PER_PAGE);
+      const pageGames = menuGames().slice(menuPage * PER_PAGE, menuPage * PER_PAGE + PER_PAGE);
       if (pageCount() > 1) {
         drawPageArrow(44, 330, -1);
         drawPageArrow(W - 44, 330, 1);
@@ -1952,6 +1958,12 @@
     while (set.size < 3) { const n = answer + pick([-2, -1, 1, 2]); if (n >= min && n <= max) set.add(n); }
     return shuffle([...set]);
   }
+  // Callum mode: three numbers in a row from 1 to 5 that contain the answer (e.g. 2 3 4), in a random order
+  function callumChoices(answer) {
+    const starts = [answer - 2, answer - 1, answer].filter(s => s >= 1 && s + 2 <= 5);
+    const s0 = pick(starts);
+    return shuffle([s0, s0 + 1, s0 + 2]);
+  }
   // Big round number buttons. q = { choices, xs, y, r, wrong, answer, solved, color }
   function drawChoices(q) {
     q.choices.forEach((n, i) => {
@@ -1967,7 +1979,14 @@
       ctx.fillStyle = color; ctx.fill(face);
       ctx.save(); ctx.clip(face); ellipse(0, push - q.r * 0.6, q.r * 0.82, q.r * 0.42, 'rgba(255,255,255,.2)'); ctx.restore();
       rimOf(face, dark(color, 0.3), 2.5);
-      text(String(n), 0, push + 2, q.r * 1.1, '#fff', dark(color, 0.45));
+      if (q.dots) {                               // the number with that many dots under it (Callum mode)
+        text(String(n), 0, push - q.r * 0.2, q.r * 0.85, '#fff', dark(color, 0.45));
+        const dr = q.r * 0.1, gap = dr * 2.7, top = Math.min(n, 3), y1 = push + q.r * 0.42;
+        for (let k = 0; k < n; k++) {
+          const row = k < top ? 0 : 1, inRow = row ? n - top : top, col = row ? k - top : k;
+          circle((col - (inRow - 1) / 2) * gap, y1 + row * gap * 0.95, dr, '#fff');
+        }
+      } else text(String(n), 0, push + 2, q.r * 1.1, '#fff', dark(color, 0.45));
       ctx.restore();
     });
     ctx.globalAlpha = 1;
@@ -2012,9 +2031,10 @@
   //  Game 4: Count — how many lemmings came to visit?
   // ---------------------------------------------------------------------
   S.count = (() => {
-    const RANGES = [[2, 3], [3, 4], [4, 6], [5, 7], [6, 9]];
+    // (Callum mode: 1 to 5 only, and a wrong answer counts them all together)
+    const RANGES = CALLUM ? [[1, 2], [2, 3], [2, 4], [3, 5], [4, 5]] : [[2, 3], [3, 4], [4, 6], [5, 7], [6, 9]];
     const CHOICE_X = [430, 590, 750], CHOICE_Y = 195, CHOICE_R = 55;
-    let round = 0, target = 0, lems = [], phase = 'walk', choices = [], wrong = new Set(), tapN = 0, timer = 0, puzzledT = 0;
+    let round = 0, target = 0, lems = [], phase = 'walk', choices = [], wrong = new Set(), tapN = 0, timer = 0, puzzledT = 0, teachI = 0;
 
     function newRound() {
       puzzledT = 0;
@@ -2029,7 +2049,7 @@
         : rowXs(back, target > 3 ? 110 : 120, 580).map(x => ({ x, y: GROUND }));
       lems = spots.map((sp, i) => ({ x: W + 60 + i * 80, tx: sp.x, y: sp.y, color: pick(LEMMING_COLORS),
         step: rand(0, 6), hop: 0, jy: 0, jv: 0, num: 0, seed: rand(0, 10) }));
-      choices = pickChoices(target, 1, 10);
+      choices = CALLUM ? callumChoices(target) : pickChoices(target, 1, 10);
       wrong = new Set(); tapN = 0; phase = 'walk';
     }
     function jump(l) { if (l.jy === 0) l.jv = -320; }
@@ -2048,6 +2068,14 @@
         puzzledT = Math.max(0, puzzledT - dt);
         if (overlay) return;
         if (phase === 'walk' && lems.every(l => l.x <= l.tx)) { phase = 'ask'; say('How many lemmings?', true); }
+        // Callum mode, after a wrong answer: Grizzly counts each lemming with him, then asks again
+        if (phase === 'teach') {
+          timer -= dt;
+          if (timer <= 0) {
+            if (teachI < lems.length) { const l = lems[teachI++]; l.num = teachI; jump(l); sfx.count(teachI); say(String(teachI), true); timer = 0.9; }
+            else { phase = 'ask'; tapN = lems.length; say(`${lems.length}! How many lemmings?`, true); }
+          }
+        }
         if (phase === 'right') {
           if (Math.random() < 0.15) jump(pick(lems));
           timer -= dt;
@@ -2066,11 +2094,11 @@
 
         if (phase !== 'walk') {
           // speech bubble
-          const msg = cheering ? `Yes! ${target}!` : puzzledT > 0 ? 'Hmm...' : 'How many?';
+          const msg = cheering ? `Yes! ${target}!` : phase === 'teach' ? "Let's count!" : puzzledT > 0 ? 'Hmm...' : 'How many?';
           speechBubble(150, 205, 190, 62, [136, 294]);
           text(msg, 245, 236, 28, '#7c4fd0', null);
 
-          drawChoices({ choices, xs: CHOICE_X, y: CHOICE_Y, r: CHOICE_R, wrong, answer: target, solved: cheering, color: '#9b5de5' });
+          drawChoices({ choices, xs: CHOICE_X, y: CHOICE_Y, r: CALLUM ? 62 : CHOICE_R, wrong, answer: target, solved: cheering, color: '#9b5de5', dots: CALLUM });
         }
 
         for (const l of lems) {
@@ -2082,7 +2110,7 @@
       },
       pointer(p) {
         if (phase === 'ask') {
-          const i = hitChoice(p, CHOICE_X, CHOICE_Y, CHOICE_R);
+          const i = hitChoice(p, CHOICE_X, CHOICE_Y, CALLUM ? 62 : CHOICE_R);
           if (i >= 0) {
             const n = choices[i];
             if (wrong.has(n)) return;
@@ -2091,13 +2119,18 @@
               sfx.yay(); say(`Yes! ${target} lemmings!`);
               lems.forEach(jump);
               burst(CHOICE_X[i], CHOICE_Y, '#ffd93d', 16);
+            } else if (CALLUM) {
+              // gently: nothing is greyed out, and Grizzly counts them all together
+              sfx.nope(); say("Let's count together!"); puzzledT = 1.4;
+              phase = 'teach'; teachI = 0; timer = 1.6; tapN = 0;
+              for (const l of lems) l.num = 0;
             } else {
               wrong.add(n); sfx.nope(); say('Try again!'); puzzledT = 1.4;
             }
             return;
           }
         }
-        if (phase === 'done') return;
+        if (phase === 'done' || phase === 'teach') return;
         // the nearest lemming under the finger
         let hit = null, best = 62;
         for (const l of lems) {

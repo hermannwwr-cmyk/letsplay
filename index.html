@@ -120,6 +120,7 @@
   .abtn.sel { background: #4fb659; box-shadow: 0 5px 0 #33853c; }
   .abtn.plus { background: #ff9a2e; box-shadow: 0 5px 0 #c8711a; }
   .abtn.again { background: #4f9df7; box-shadow: 0 5px 0 #2f74c4; }
+  .abtn.stop { background: #6b5bd6; box-shadow: 0 5px 0 #4b3da8; }
   .abtn:disabled { opacity: .45; cursor: default; transform: none; }
   @media (max-height: 520px), (max-width: 430px) {
     .acard { padding: 10px 12px 6px; } .acard h2 { font-size: 22px; } .anet { font-size: 14px; }
@@ -254,7 +255,9 @@
   function save(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* ignore */ } }
 
   // =====================================================================
-  //  Play time (set by a grown-up). Keys: hub-limit (minutes, 0 = off), hub-play {day, used, extra}.
+  //  Play time (set by a grown-up). Keys: hub-limit (minutes, 0 = off), hub-play {day, used, extra, stop}.
+  //  stop: a grown-up's "Bedtime now" (today's time is used up at once, even with no limit); "+5 min today" or
+  //  "Start today again" clear it, and a new day starts without it.
   // =====================================================================
   const DEFAULT_LIMIT = 15, LIMIT_CHOICES = [0, 10, 15, 20, 30], FORCE_SLEEP_AFTER = 180;
   const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
@@ -265,9 +268,12 @@
       const l = Number(load('hub-limit', DEFAULT_LIMIT));
       this.limit = LIMIT_CHOICES.includes(l) ? l : DEFAULT_LIMIT;
       const r = load('hub-play', null);
-      if (r && typeof r === 'object' && r.day === dayKey()) {
-        this.rec = { day: r.day, used: Math.max(0, Math.floor(Number(r.used) || 0)), extra: Math.max(0, Number(r.extra) || 0) };
-      }
+      if (r && typeof r === 'object' && r.day === dayKey()) this.rec = this.clean(r);
+    },
+    clean(r) {
+      const o = { day: r.day, used: Math.max(0, Math.floor(Number(r.used) || 0)), extra: Math.max(0, Number(r.extra) || 0) };
+      if (r.stop === true) o.stop = true;
+      return o;
     },
     today() {                                        // a new day starts fresh
       if (this.rec.day !== dayKey()) { this.rec = { day: dayKey(), used: 0, extra: 0 }; this.save(); }
@@ -276,24 +282,49 @@
     save() { save('hub-play', this.rec); },
     used() { return this.today().used; },
     total() { return (this.limit + this.today().extra) * 60; },
-    left() { return this.limit ? Math.max(0, this.total() - this.used()) : Infinity; },   // never below zero, even after a lower limit
-    share() { return this.limit ? clamp01(this.used() / Math.max(1, this.total())) : 0; },
+    stopped() { return !!this.today().stop; },        // "Bedtime now" today
+    left() { return this.stopped() ? 0 : this.limit ? Math.max(0, this.total() - this.used()) : Infinity; },   // never below zero, even after a lower limit
+    share() { return this.stopped() ? 1 : this.limit ? clamp01(this.used() / Math.max(1, this.total())) : 0; },
     tick() { this.today().used += 1; this.save(); },
     setLimit(m) { this.limit = m; save('hub-limit', m); },
-    addMinutes(m) { const r = this.today(); if (this.limit && r.used > this.total()) r.used = this.total(); r.extra += m; this.save(); },
+    addMinutes(m) { const r = this.today(); if (this.limit && r.used > this.total()) r.used = this.total(); r.extra += m; delete r.stop; this.save(); },
+    // "Bedtime now": today's time is used up at once (with a limit, used = the whole allowance, so "+5 min" gives 5)
+    stopNow() { const r = this.today(); if (this.limit) r.used = Math.max(r.used, Math.floor(this.total())); r.stop = true; this.save(); },
+    unstop() { const r = this.today(); if (r.stop) { delete r.stop; this.save(); } },
     reload() {
       const l = Number(load('hub-limit', this.limit));
       if (LIMIT_CHOICES.includes(l)) this.limit = l;
       const r = load('hub-play', null);
-      if (r && typeof r === 'object' && r.day === dayKey()) this.rec = { day: r.day, used: Math.max(0, Math.floor(Number(r.used) || 0)), extra: Math.max(0, Number(r.extra) || 0) };
+      if (r && typeof r === 'object' && r.day === dayKey()) this.rec = this.clean(r);
     },
     resetToday() { this.rec = { day: dayKey(), used: 0, extra: 0 }; this.save(); },
     message() {
       const left = this.left();
-      return { hub: 'time', limit: this.limit, left: this.limit ? Math.max(0, left) : null, used: this.used(), share: this.share(), mute: muted, music: musicOn };
+      // (stopped with no limit: sent as a 1-minute limit with nothing left, so every game sees "time is up")
+      const stop = this.stopped();
+      return { hub: 'time', limit: stop && !this.limit ? 1 : this.limit, left: this.limit || stop ? Math.max(0, left) : null, used: this.used(), share: this.share(),
+        mute: muted, music: musicOn, callum: player.who === 'callum' };
     },
   };
   playTime.init();
+
+  // =====================================================================
+  //  Who is playing: "Are you Callum?" (a 3-year-old: counting 1 to 5 in every game, nothing else changes; the
+  //  same play time, progress and coins). Asked when the app opens (not again within 2 minutes, e.g. a reload),
+  //  after 30 minutes away, after bedtime ends and on a new day; never during the sleep scene. The launcher's
+  //  badge shows who is playing and asks again when tapped. The games hear it from the frame URL (&callum=1)
+  //  and the time message (callum: true). Storage: hub-player {who: 'callum' | 'other', at (ms), day}.
+  // =====================================================================
+  const player = (() => {
+    const r = load('hub-player', null);
+    const ok = r && typeof r === 'object' && (r.who === 'callum' || r.who === 'other');
+    const fresh = ok && r.day === dayKey() && Date.now() - (Number(r.at) || 0) < 2 * 60e3;
+    return { who: ok && r.day === dayKey() ? r.who : 'other', day: ok ? r.day : '', ask: !fresh, card: null };
+  })();
+  function setPlayer(who) {
+    player.who = who === 'callum' ? 'callum' : 'other'; player.day = dayKey(); player.ask = false; player.card = null;
+    save('hub-player', { who: player.who, at: Date.now(), day: player.day });
+  }
 
   // Stars shown on each place: read same-origin storage when we can, or remember {hub:'stars'} messages.
   const starsFromGame = load('hub-stars', {}) || {};
@@ -392,6 +423,7 @@
     yay: () => [659, 784, 1047].forEach((f, i) => tone(f, 0.18, 'triangle', 0.13, 0, i * 0.1)),
     shh: () => { tone(523, 0.5, 'sine', 0.06, -120); tone(392, 0.7, 'sine', 0.05, -80, 0.25); },
     pop: () => tone(420, 0.09, 'sine', 0.09, 340),
+    night: () => [784, 659, 523, 392].forEach((f, i) => tone(f, 0.6, 'sine', 0.07, 0, i * 0.16)),   // "Bedtime now": a soft falling chime
   };
   // Original tunes. melody: MIDI notes, 8 steps per bar (0 = rest); bass: chord root per bar.
   const SONGS = {
@@ -1927,7 +1959,7 @@
   // Minutes left, the same everywhere: whole minutes rounded up, and "under 1 min" in the last minute.
   const LAST_MINUTE = 60;
   const fmtLeft = sec => sec <= LAST_MINUTE ? 'under 1 min' : `${Math.ceil(sec / 60)} min`;
-  const pillLabel = () => (!playTime.limit ? 'No limit' : playTime.left() <= 0 ? 'Bedtime' : fmtLeft(playTime.left()));
+  const pillLabel = () => (playTime.stopped() ? 'Bedtime' : !playTime.limit ? 'No limit' : playTime.left() <= 0 ? 'Bedtime' : fmtLeft(playTime.left()));
   // where the bar sits, in CSS px (also used by the sleep card and the clouds to keep clear of it)
   let barCache = null, barKey = '';
   function barGeom() {
@@ -2070,6 +2102,99 @@
     UI = { ox: 0, oy: 0, s: 1 };
   }
 
+  // ---- Who is playing: a child's face (little: Callum, 3; big: the older child), the launcher's badge and the
+  //      "Are you Callum?" card with two big picture buttons ----
+  function drawKid(x, y, r, little) {
+    const skin = little ? '#f7cfa6' : '#eebd92', hair = little ? '#c9874a' : '#6b4a3a';
+    ctx.save(); ctx.translate(x, y);
+    if (!little) solid(ell(0, -r * 0.08, r * 1.08, r * 1.04), hair, { depth: r * 0.08, rim: 2 });   // hair behind: longer
+    solid(ell(-r * 0.98, r * 0.06, r * 0.2, r * 0.26), skin, { depth: 0, rim: 2 });               // ears
+    solid(ell(r * 0.98, r * 0.06, r * 0.2, r * 0.26), skin, { depth: 0, rim: 2 });
+    solid(ell(0, 0, r, little ? r * 0.96 : r * 0.92), skin, { depth: r * 0.1, rim: 2.2 });
+    if (little) {                                       // a round tuft and a little curl on top
+      solid(ell(0, -r * 0.7, r * 0.78, r * 0.36), hair, { depth: r * 0.05, rim: 2 });
+      ctx.strokeStyle = dark(hair, 0.3); ctx.lineWidth = Math.max(2, r * 0.09); ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(r * 0.1, -r * 1.04, r * 0.16, Math.PI * 0.9, Math.PI * 2.3); ctx.stroke();
+    } else {                                            // a side fringe and a star clip
+      const f = new Path2D(); f.moveTo(-r * 0.9, -r * 0.2); f.quadraticCurveTo(-r * 0.6, -r * 1.05, r * 0.3, -r * 0.92);
+      f.quadraticCurveTo(r * 0.95, -r * 0.7, r * 0.92, -r * 0.1); f.quadraticCurveTo(r * 0.3, -r * 0.55, -r * 0.9, -r * 0.2); f.closePath();
+      solid(f, hair, { depth: r * 0.04, rim: 2 });
+      drawStar(r * 0.62, -r * 0.62, r * 0.24, P.honeyLight);
+    }
+    const ey = little ? r * 0.08 : r * 0.02, ex = r * 0.36;
+    circle(-ex, ey, r * (little ? 0.13 : 0.11), INK); circle(ex, ey, r * (little ? 0.13 : 0.11), INK);
+    circle(-ex + r * 0.04, ey - r * 0.04, r * 0.04, '#fff'); circle(ex + r * 0.04, ey - r * 0.04, r * 0.04, '#fff');
+    ellipse(-r * 0.58, r * 0.36, r * 0.17, r * 0.11, 'rgba(255,120,120,.5)'); ellipse(r * 0.58, r * 0.36, r * 0.17, r * 0.11, 'rgba(255,120,120,.5)');
+    ctx.strokeStyle = INK; ctx.lineWidth = Math.max(2, r * 0.08); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(0, r * 0.3, r * 0.26, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+    ctx.restore();
+  }
+  // the badge: left of the music | sound capsule, on the launcher only; a tap asks "Are you Callum?" again
+  let badgeBox = null;
+  function drawPlayerBadge(G) {
+    badgeBox = null;
+    if (state.screen !== 'launcher') return;
+    const callum = player.who === 'callum', h = G.PH, fs = G.phone ? 16 : 18;
+    ctx.font = `700 ${fs}px ${FONT}`;
+    const right = G.capL - 10, wide = h + ctx.measureText('Callum').width + 14;
+    let w = callum ? wide : h;
+    if (right - w < G.leftEnd + 10) w = h;             // a narrow phone: the face alone
+    if (right - w < G.leftEnd + 6) return;
+    const x = right - w, y = G.cy - h / 2;
+    const press = hot(x, y - 4, w, h + 8) && pointer.down ? 0.94 : 1;
+    ctx.save(); ctx.translate(x + w / 2, G.cy); ctx.scale(press, press); ctx.translate(-(x + w / 2), -G.cy);
+    barPaper(rr(x, y, w, h, h / 2));
+    drawKid(x + h / 2, G.cy + 1, h * 0.34, callum);
+    if (w > h) text('Callum', x + h + 2, G.cy + 1, fs, GLYPH, null, 'left', 700);
+    ctx.restore();
+    badgeBox = { x: x - 4, y: Math.min(y, G.cy - 26), w: w + 8, h: Math.max(h, 52) };
+    buttons.push({ ...badgeBox, action: () => askPlayer(true) });
+  }
+  const playerCardUp = () => player.ask && state.screen === 'launcher' && !trans && !modal && !rotateCard && !verOpen();
+  function askPlayer(now) {
+    player.ask = true; player.card = null;
+    if (now && playerCardUp()) { player.card = { said: speechUnlocked }; say('Are you Callum?'); }
+  }
+  function answerPlayer(who) {
+    setPlayer(who);
+    if (who === 'callum') { sfx.yay(); say('Hello Callum! Let\'s play!'); }
+    else { sfx.yay(); say('Let\'s play!'); }
+    ORDER.forEach(k => { placeAnim[k].party = 1; });
+  }
+  function drawPlayerCard() {
+    buttons = [];
+    if (!player.card) { player.card = { said: speechUnlocked }; say('Are you Callum?'); }
+    ctx.fillStyle = 'rgba(28,20,52,.45)'; ctx.fillRect(0, 0, W, H);
+    const pw = 560, ph = 420;
+    const s = Math.min((W - SAFE.l - SAFE.r - 16) / pw, (H - SAFE.t - SAFE.b - 16) / ph, 1.6);
+    UI = { ox: W / 2 - pw / 2 * s, oy: (H - ph * s) / 2, s };
+    ctx.save(); ctx.translate(UI.ox, UI.oy); ctx.scale(s, s);
+    const cx = pw / 2, bob = Math.sin(time * 2.2) * 3;
+    panel(0, 0, pw, ph - 8, 34, P.cream, { depth: 8, rimColor: P.tan, edge: '#d9b57f' });
+    pushButton(0, 0, pw, 100, () => say('Are you Callum?'));   // a tap on the card says it again
+    text('Are you Callum?', cx, 62 + bob * 0.3, 46, INK, null, 'center', 700);
+    // two big picture buttons: Yes (Callum's little face and a tick), No (the big child's face)
+    [['Yes', 'callum', '#4fb659', cx - 134], ['No', 'other', '#4f9df7', cx + 134]].forEach(([label, who, col, bx]) => {
+      const bw = 232, bh = 270, by = 110, hov = hot(bx - bw / 2, by, bw, bh) && pointer.down, push = hov ? 5 : 0;
+      const base = dark(col, 0.3);
+      ctx.fillStyle = P.shadow; ctx.fill(rr(bx - bw / 2, by + 13, bw, bh, 30));
+      ctx.fillStyle = base; ctx.fill(rr(bx - bw / 2, by + 9, bw, bh, 30));
+      const face = rr(bx - bw / 2, by + push, bw, bh, 30);
+      ctx.fillStyle = col; ctx.fill(face); rimOf(face, base, 3);
+      circle(bx, by + push + 104, 82, 'rgba(255,255,255,.35)');
+      drawKid(bx, by + push + 108 + (who === 'callum' ? bob : -bob) * 0.6, 64, who === 'callum');
+      if (who === 'callum') {                         // a tick in a little green circle
+        solid(ell(bx + 62, by + push + 42, 24, 24), '#ffffff', { depth: 0, rim: 3, rimColor: base });
+        ctx.strokeStyle = col; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.beginPath(); ctx.moveTo(bx + 51, by + push + 43); ctx.lineTo(bx + 59, by + push + 51); ctx.lineTo(bx + 74, by + push + 33); ctx.stroke();
+      }
+      text(label, bx, by + push + 228, 52, '#fff', dark(col, 0.45));
+      pushButton(bx - bw / 2, by - 4, bw, bh + 14, () => answerPlayer(who));
+    });
+    ctx.restore();
+    UI = { ox: 0, oy: 0, s: 1 };
+  }
+
   // ---- Big joyful title: bouncing sticker letters ----
   const TITLE_COLORS = ['#ff6b5c', '#ffb81f', '#6fc45a', '#19a79b', '#5d73e8', '#8e62c8', '#ff8fab', '#ff9a2e', '#4fb659', '#5d9df7', '#ff6b5c'];
   function drawTitle(str, x, y, size, night) {
@@ -2167,7 +2292,7 @@
     ctx.fillStyle = 'rgba(28,20,52,.55)'; ctx.fillRect(0, 0, W, H);
     if (modal.mode === 'admin') return;               // the admin panel is a DOM card (#admin) over this
     const narrow = W < H * 0.9;
-    const pw = narrow ? 440 : 560, ph = modal.mode === 'gate' || modal.mode === 'pin' ? 476 : 556;
+    const pw = narrow ? 440 : 560, ph = modal.mode === 'gate' || modal.mode === 'pin' ? 476 : 626;
     const s = Math.min((W - SAFE.l - SAFE.r - 16) / pw, (H - SAFE.t - SAFE.b - 16) / (ph + 10), 1.5);
     UI = { ox: W / 2 - pw / 2 * s, oy: (H - ph * s) / 2, s };
     ctx.save(); ctx.translate(UI.ox, UI.oy); ctx.scale(s, s);
@@ -2212,14 +2337,20 @@
       });
       text('minutes', cx, 190, 19, '#a9875a', null);
       text(`Played today: ${fmtMinutes(playTime.used())}`, cx, 228, 24, INK, null);
-      if (playTime.limit) {
+      const stopped = playTime.stopped();
+      if (playTime.limit || stopped) {
         const left = Math.max(0, playTime.left());
-        text(left > 0 ? `Left today: ${fmtLeft(left)}` : 'No time left today', cx, 260, 24, left > 0 ? '#2a7a2e' : '#c0392b', null);
+        text(stopped ? 'Bedtime now: no more play today' : left > 0 ? `Left today: ${fmtLeft(left)}` : 'No time left today', cx, 260, 24, left > 0 ? '#2a7a2e' : '#c0392b', null);
         button('+5 min today', cx, 318, 320, 52, '#ff9a2e', () => ownChange('add', 5));
       }
       button('Start today again', cx, 384, 320, 52, '#4f9df7', () => ownChange('reset'));
-      drawVersionChip(cx, 442);
-      button('Done', cx, 506, 200, 52, '#4fb659', closeModal);
+      // "Bedtime now": today's time is used up at once; a running game closes straight away (the owner's choice)
+      if (!stopped) {
+        button('Bedtime now', cx, 456, 320, 60, '#6b5bd6', () => ownChange('stop'));
+        barMoon(cx - 128, 456, 13, '#fff6e0');
+      } else text('Everyone is asleep', cx, 456, 24, '#6b5bd6', null);
+      drawVersionChip(cx, 518);
+      button('Done', cx, 578, 200, 52, '#4fb659', closeModal);
     }
     ctx.restore();
     UI = { ox: 0, oy: 0, s: 1 };
@@ -2250,6 +2381,7 @@
   // with no sound or speech, and keep the music off until the next real tap or key.
   function wake(quiet) {
     state.screen = 'launcher'; songKey = 'hub';
+    player.ask = true;                                // bedtime is over (or a new day): who is playing now?
     if (quiet) { musicHold = true; return; }
     sfx.yay(); say('Good morning! Let\'s play!');
     ORDER.forEach(k => { placeAnim[k].party = 1.2; burst(k, 0, -120, 14, ['star', 'sparkle', 'confetti']); });
@@ -2259,6 +2391,21 @@
     if (!playTime.limit) return;
     const r = playTime.today();
     r.used = Math.max(r.used, playTime.total()); playTime.save();
+  }
+
+  // "Bedtime now" has just been applied here (this device's settings, the admin panel, or another device through
+  // the relay): today's time is used up. A running game closes at once, even mid-question (the owner's choice:
+  // this one overrides "never cut a child off mid-turn"), with a soft chime and "Time to sleep!"; the launcher
+  // goes straight to the sleep scene. The grown-up settings close; an open admin panel stays (it may stop others).
+  function bedtimeNow() {
+    sendTime();
+    player.card = null;
+    if (modal && (modal.mode === 'gate' || modal.mode === 'settings')) modal = null;
+    else if (modal && modal.overGame) modal.overGame = false;    // the admin panel stays, over the closing game
+    if (trans && trans.kind === 'open') { cancelOpen('stop'); return; }
+    if (state.screen === 'game' && frame && !trans) { closeGame('stop'); return; }
+    if (state.screen === 'launcher' && !trans) { rotateCard = null; if (!modal) { sfx.night(); goSleep(); } }
+    // (a closing game goes to bed by itself now; with the admin panel open, closing it goes to bed)
   }
 
   function tapPlace(key) {
@@ -2363,7 +2510,7 @@
     frame.setAttribute('title', g.say);
     frameLoaded = false; state.hello = null; frameBorn = performance.now(); frameLoadedAt = 0;
     frame.addEventListener('load', () => { frameLoaded = true; frameLoadedAt = performance.now(); sendTime(); });
-    frame.src = g.url + (g.url.includes('?') ? '&' : '?') + 'hub=1';
+    frame.src = g.url + (g.url.includes('?') ? '&' : '?') + 'hub=1' + (player.who === 'callum' ? '&callum=1' : '');
     document.body.appendChild(frame);
   }
   function removeFrame() {
@@ -2437,6 +2584,7 @@
     if (!frame || state.screen !== 'game' || trans) return;
     try { frame.contentWindow && frame.contentWindow.postMessage({ hub: 'pause' }, '*'); } catch (e) { /* ignore */ }
     hush();
+    if (why === 'stop') { sfx.night(); say('Time to sleep!'); }   // "Bedtime now": soft, while the iris closes
     const covered = !!rotateCard; rotateCard = null;
     state.screen = 'closing';
     document.body.classList.remove('playing'); document.body.classList.add('covering');
@@ -2446,6 +2594,7 @@
   // Leaving while the game is still opening: run the opening backwards from wherever it is.
   function cancelOpen(why) {
     const cam = cameraFor(), key = trans.key;
+    if (why === 'stop') { hush(); sfx.night(); say('Time to sleep!'); }
     if (trans.phase === 'reveal') {                 // the game is already peeking through: close the iris on it
       try { frame && frame.contentWindow && frame.contentWindow.postMessage({ hub: 'pause' }, '*'); } catch (e) { /* ignore */ }
       hush();
@@ -3012,9 +3161,10 @@
       drawTitle("Let's Play!", L.title.x, L.title.y, L.title.size, tod.night > 0.5);
     }
     ctx.restore();
-    if (!trans && !rotateCard) drawTopBar(asleep);
+    if (!trans && !rotateCard) { drawTopBar(asleep); drawPlayerBadge(barGeom()); }
     if (cam.iris !== null && cam.iris !== undefined) drawIris(cam.iris, cam.ix, cam.iy, col);
     if (rotateCard) drawRotateCard(false);
+    if (playerCardUp()) drawPlayerCard();
     if (modal) drawModal();
   }
   function drawSleepCard() {
@@ -3162,6 +3312,8 @@
     if (frame && now - lastSent > 1000) sendTime();
     // a new day began while the sleep scene stayed on screen (a tablet left on overnight): wake up
     if (state.screen === 'sleep' && !trans && !modal && playTime.left() > 0) wake(true);
+    // "Bedtime now" while a game was being closed or cancelled: the launcher goes to sleep as soon as it shows
+    else if (state.screen === 'launcher' && !trans && !modal && playTime.stopped()) goSleep();
   }
   setInterval(countTick, 250);
   setInterval(paintFrameBg, 400);                   // follows MRT's screen changes (cheap: a class check)
@@ -3185,7 +3337,7 @@
     countLast = now;
     if (document.hidden) { countAcc = Math.min(countAcc, 0.99); hiddenAt = now; return; }
     // the no-hello watchdog doesn't run while the page is hidden: move its start times on
-    if (hiddenAt) { const away = now - hiddenAt; frameBorn += away; if (frameLoadedAt) frameLoadedAt += away; hiddenAt = 0; }
+    if (hiddenAt) { const away = now - hiddenAt; frameBorn += away; if (frameLoadedAt) frameLoadedAt += away; hiddenAt = 0; if (away > 30 * 60e3) player.ask = true; }
     try { if (window.speechSynthesis) window.speechSynthesis.resume(); } catch (e) { /* ignore */ }
     reloadPlayTime();
     if (refreshMyBus() && L) busLights(false);
@@ -3220,11 +3372,11 @@
     initAudio();
     pointer.x = e.clientX; pointer.y = e.clientY; pointer.down = true;
     pressedPlace = null; pressedOutside = false; pillPress = null;
-    if (!modal && !trans && !rotateCard && (state.screen === 'launcher' || state.screen === 'sleep') && inPill(e.clientX, e.clientY)) {
+    if (!modal && !trans && !rotateCard && !playerCardUp() && (state.screen === 'launcher' || state.screen === 'sleep') && inPill(e.clientX, e.clientY)) {
       pressedButton = null; pillDown(e.clientX, e.clientY); return;
     }
     pressedButton = hitButton(e.clientX, e.clientY);
-    if (pressedButton || modal || trans) return;
+    if (pressedButton || modal || trans || playerCardUp()) return;
     if (rotateCard) { pressedOutside = rotateCard.mode === 'before' && outsideCard(e.clientX, e.clientY); return; }
     if (state.screen === 'launcher' || state.screen === 'sleep') {
       pressedPlace = placeAt(e.clientX, e.clientY);
@@ -3238,6 +3390,8 @@
     initAudio(true); inputSince = true;
     pointer.x = e.clientX; pointer.y = e.clientY; pointer.down = false;
     ORDER.forEach(k => { placeAnim[k].press = 0; });
+    // the "Are you Callum?" card came up before sound was allowed (iOS speaks only after a tap): say it now
+    if (player.card && !player.card.said && playerCardUp()) { player.card.said = true; if (!pressedButton) say('Are you Callum?'); }
     if (pillPress) { pillUp(e.clientX, e.clientY); return; }
     if (pressedButton) {
       const b = hitButton(e.clientX, e.clientY);
@@ -3268,6 +3422,7 @@
       return;
     }
     if (rotateCard) { if (k === 'Escape' && rotateCard.mode === 'before') closeRotate(); return; }
+    if (playerCardUp()) { if (k === 'y' || k === 'Y') answerPlayer('callum'); else if (k === 'n' || k === 'N') answerPlayer('other'); return; }
     if (state.screen !== 'launcher' && state.screen !== 'sleep') return;
     if (k === 'ArrowLeft' || k === 'ArrowUp') { spotlight = (spotlight + 2) % 3; spotT = 0; sfx.pop(); }
     else if (k === 'ArrowRight' || k === 'ArrowDown') { spotlight = (spotlight + 1) % 3; spotT = 0; sfx.pop(); }
@@ -3308,11 +3463,12 @@
   //  then the PIN) lists every device and changes any of them, at once when it is online and when it next
   //  connects when it isn't. Each settings field carries the time it was changed ([value, ms]); a field only
   //  changes for a newer one ("last change wins"), so an old offline device can't undo a newer change.
-  //  Fields: limit (minutes), extra ({day, n}: minutes added today), reset ({day}: "start today again").
+  //  Fields: limit (minutes), extra ({day, n}: minutes added today), reset ({day}: "start today again"),
+  //  stop ({day}: "Bedtime now": nothing left that day, unless an extra or reset for that day is newer).
   //  Admin changes to other devices carry the PIN, which the relay checks; a device's own changes don't.
   //  Connects only on https in a top-level page (the live app, never the claude.ai copies) or with a test
   //  override ?relay=ws://127.0.0.1:8787. Offline or blocked, everything still works on this device.
-  //  Storage: hub-device {id, kind, name: [v, ts]}, hub-sync {limit, extra, reset: [v, ts]}.
+  //  Storage: hub-device {id, kind, name: [v, ts]}, hub-sync {limit, extra, reset, stop: [v, ts]}.
   // =====================================================================
   const fam = (() => {
     const RELAY = 'wss://bus-captain-rooms.hermannwwr.workers.dev';
@@ -3350,12 +3506,20 @@
       const f = { limit: stamps.limit };
       if (stamps.extra) f.extra = [{ day: stamps.extra[0].day, n: Math.min(60, stamps.extra[0].n) }, stamps.extra[1]];
       if (stamps.reset) f.reset = stamps.reset;
+      if (stamps.stop) f.stop = stamps.stop;
       return f;
+    };
+    // is "Bedtime now" on today? (a stop for today with no newer extra or reset for today: last change wins)
+    const stopOn = st0 => {
+      const d = dayKey(), st = st0.stop; if (!Array.isArray(st) || !st[0] || st[0].day !== d) return false;
+      const after = f => Array.isArray(f) && f[0] && f[0].day === d && f[1] > st[1];
+      return !after(st0.extra) && !after(st0.reset);
     };
     function statusNow() {
       const r = playTime.today();
-      return { day: r.day, left: playTime.limit ? Math.min(7200, Math.max(0, Math.floor(playTime.left()))) : null, used: Math.min(86400, r.used),
-        limit: playTime.limit, extra: Math.min(60, Math.round(r.extra)), screen: ['launcher', 'game', 'sleep'].includes(state.screen) ? state.screen : 'other' };
+      const stop = playTime.stopped();
+      return { day: r.day, left: playTime.limit || stop ? Math.min(7200, Math.max(0, Math.floor(playTime.left()))) : null, used: Math.min(86400, r.used),
+        limit: playTime.limit, extra: Math.min(60, Math.round(r.extra)), screen: ['launcher', 'game', 'sleep'].includes(state.screen) ? state.screen : 'other', stop };
     }
     function sendStatus(force) {
       const st = statusNow(), k = JSON.stringify(st);
@@ -3427,8 +3591,13 @@
         }
       }
       if (newer(stamps.limit, s.limit) && LIMIT_CHOICES.includes(s.limit[0])) { stamps.limit = s.limit; playTime.setLimit(s.limit[0]); any = true; }
+      if (newer(stamps.stop, s.stop) && s.stop[0] && typeof s.stop[0].day === 'string') { stamps.stop = s.stop; any = true; }
       if (!any) return;
       saveStamps();
+      // "Bedtime now" on or off, after the fields above (a newer extra or reset for today lifts it)
+      const was = playTime.stopped(), on = stopOn(stamps);
+      if (on && !was) playTime.stopNow(); else if (!on && was) playTime.unstop();
+      if (on && !was) bedtimeNow();
       settingsChanged(before);
       sendStatus(true);
     }
@@ -3439,8 +3608,10 @@
       if (kind === 'limit') { playTime.setLimit(v); stamps.limit = f.limit = [v, t]; }
       else if (kind === 'add') { playTime.addMinutes(v); const r = playTime.today(); stamps.extra = [{ day: r.day, n: r.extra }, t]; f.extra = [{ day: r.day, n: Math.min(60, r.extra) }, t]; }
       else if (kind === 'reset') { playTime.resetToday(); overTime = 0; const d = dayKey(); stamps.reset = f.reset = [{ day: d }, t]; stamps.extra = f.extra = [{ day: d, n: 0 }, t]; }
+      else if (kind === 'stop') { playTime.stopNow(); stamps.stop = f.stop = [{ day: dayKey() }, t]; }
       saveStamps();
       send({ t: 'set', to: me.id, f });
+      if (kind === 'stop') bedtimeNow();
       settingsChanged(before);
       sendStatus(true);
       onChange();
@@ -3454,6 +3625,7 @@
       let ok;
       if (kind === 'add') ok = send({ t: 'add', to, n: v, day: d, ts: t, pin });
       else if (kind === 'limit') ok = send({ t: 'set', to, pin, f: { limit: [v, t] } });
+      else if (kind === 'stop') ok = send({ t: 'set', to, pin, f: { stop: [{ day: d }, t] } });
       else ok = send({ t: 'set', to, pin, f: { reset: [{ day: d }, t], extra: [{ day: d, n: 0 }, t] } });
       return ok;
     }
@@ -3477,7 +3649,7 @@
       document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (!ws) { retry = 2000; connect(); } else sendStatus(true); } });
     }
     return {
-      connect, own, admin, rename, watch, forget, sendStatus,
+      connect, own, admin, rename, watch, forget, sendStatus, stopOn,
       get me() { return me; }, get devs() { return devs; }, get status() { return status; }, get allowed() { return allowed; },
       get badPin() { return badPin; }, set onChange(fn) { onChange = fn; },
     };
@@ -3514,8 +3686,9 @@
   const adminRows = new Map();
   // minutes left and the limit a device has now, from its settings and its last status
   function devView(r) {
-    if (r.id === fam.me.id) return { limit: playTime.limit, left: playTime.left(), extra: playTime.today().extra };
+    if (r.id === fam.me.id) return { limit: playTime.limit, left: playTime.left(), extra: playTime.today().extra, stop: playTime.stopped() };
     const today = dayKey(), s = r.s || {}, st = r.st;
+    if (fam.stopOn(s)) return { limit: s.limit ? s.limit[0] : (st ? st.limit : DEFAULT_LIMIT), extra: 0, left: 0, stop: true };
     const limit = s.limit ? s.limit[0] : (st ? st.limit : DEFAULT_LIMIT);
     const extra = s.extra && s.extra[0].day === today ? s.extra[0].n : 0;
     let used = st && st.day === today ? st.used : 0;
@@ -3523,7 +3696,7 @@
     const st0 = st && st.day === today && st.screen === 'game' && r.on ? (Date.now() - st.at) / 1000 : 0;   // still counting since that report
     return { limit, extra, left: limit ? Math.max(0, (limit + extra) * 60 - used - st0) : Infinity };
   }
-  const leftText = v => !v.limit ? 'No limit' : v.left <= 0 ? 'No time left today' : `${fmtLeft(v.left)} left`;
+  const leftText = v => v.stop ? 'Bedtime now: 0 min left' : !v.limit ? 'No limit' : v.left <= 0 ? 'No time left today' : `${fmtLeft(v.left)} left`;
   function adminControls(box, to) {
     const row = document.createElement('div'); row.className = 'alims';
     LIMIT_CHOICES.forEach(m => {
@@ -3536,7 +3709,10 @@
     plus.onclick = () => { sfx.click(); adminDo(to, 'add', 5); };
     const again = document.createElement('button'); again.className = 'abtn again'; again.textContent = 'Start today again';
     again.onclick = () => { sfx.click(); adminDo(to, 'reset'); };
-    row2.append(plus, again);
+    // "Bedtime now": today's time is used up at once there; a game running on it closes straight away
+    const stop = document.createElement('button'); stop.className = 'abtn stop'; stop.textContent = 'Bedtime now';
+    stop.onclick = () => { sfx.click(); adminDo(to, 'stop'); };
+    row2.append(plus, again, stop);
     box.append(row, row2);
   }
   function adminDo(to, kind, v) {
@@ -3546,6 +3722,7 @@
       const t = Date.now(), d = dayKey();
       if (kind === 'limit') r.s.limit = [v, t];
       else if (kind === 'add') { const n = r.s.extra && r.s.extra[0].day === d ? r.s.extra[0].n : 0; r.s.extra = [{ day: d, n: Math.min(60, n + v) }, t]; }
+      else if (kind === 'stop') r.s.stop = [{ day: d }, t];
       else { r.s.reset = [{ day: d }, t]; r.s.extra = [{ day: d, n: 0 }, t]; }
     }
     if (!ok && to !== fam.me.id && to !== '*') { adminEl('adminNet').classList.add('nudge'); setTimeout(() => adminEl('adminNet').classList.remove('nudge'), 500); }
@@ -3610,8 +3787,9 @@
       row.dot.classList.toggle('on', on);
       row.info.textContent = `${leftText(v)} · ${v.limit ? 'limit ' + v.limit : 'no limit'}`;
       row.box.querySelectorAll('.lim').forEach(b => b.classList.toggle('sel', Number(b.dataset.min) === v.limit));
-      row.box.querySelector('.plus').disabled = !v.limit;
-      if (!isMe) row.box.querySelectorAll('button').forEach(b => { if (!b.classList.contains('aforget')) b.disabled = !open || (b.classList.contains('plus') && !v.limit); });
+      row.box.querySelector('.plus').disabled = !v.limit && !v.stop;
+      row.box.querySelector('.stop').disabled = !!v.stop;
+      if (!isMe) row.box.querySelectorAll('button').forEach(b => { if (!b.classList.contains('aforget')) b.disabled = !open || (b.classList.contains('plus') && !v.limit && !v.stop) || (b.classList.contains('stop') && !!v.stop); });
       views.push(v.limit);
     };
     const mine = adminRows.get(fam.me.id), myV = devView({ id: fam.me.id });
@@ -3649,7 +3827,7 @@
       return { screen: state.screen, frame: frame ? state.key : null, key: state.key, trans: trans ? trans.kind + ':' + trans.phase : null,
         modal: modal ? modal.mode : null, overTime, hello: state.hello || null, rotate: rotateCard ? rotateCard.mode : null, lastError: state.lastError };
     },
-    playTime: { left: () => playTime.left(), used: () => playTime.used(), share: () => playTime.share(), get limit() { return playTime.limit; } },
+    playTime: { left: () => playTime.left(), used: () => playTime.used(), share: () => playTime.share(), stopped: () => playTime.stopped(), get limit() { return playTime.limit; } },
     get modal() { return modal ? { mode: modal.mode, answer: modal.a * modal.b, over: !!modal.overGame } : null; },
     layout() { return JSON.parse(JSON.stringify(L)); },
     buttons() { return buttons.map(b => ({ x: b.x, y: b.y, w: b.w, h: b.h })); },
@@ -3661,6 +3839,9 @@
     settings() { openGate(); return !!modal; },       // as a tap on the time pill
     admin() { openPin(); return !!modal; },           // as a 3 s hold on the time pill
     pill() { return pillBox && { ...pillBox }; },
+    player(who) { if (who) answerPlayer(who); return { who: player.who, ask: player.ask, card: playerCardUp() }; },   // answer the card / read it
+    badge() { return badgeBox && { ...badgeBox }; },
+    stop() { ownChange('stop'); },                    // as "Bedtime now" in the settings
     family() { return { status: fam.status, allowed: fam.allowed, me: { ...fam.me }, devs: [...fam.devs.values()].map(r => JSON.parse(JSON.stringify(r))) }; },
   };
   requestAnimationFrame(frameLoop);
