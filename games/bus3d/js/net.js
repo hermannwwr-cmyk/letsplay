@@ -153,9 +153,9 @@
     const vp = isBus(ty) ? '' : String((S.vehiclePaint && S.vehiclePaint[ty]) || '');
     return { ty, pa: S.paint || 'green', vp, no: String(S.routeNo || '88'), st: (S.stickers || []).slice(0, 3), pt: Object.assign({}, S.parts || {}) };
   }
-  const RIDES = ['taxi', 'fire', 'ambulance', 'icecream', 'tow'];          // the rides that aren't buses
-  const RIDE_NAME = { taxi: 'taxi', fire: 'fire engine', ambulance: 'ambulance', icecream: 'ice cream van', tow: 'tow truck' };
-  const RIDE_PAINT = { taxi: '#f5b83d', fire: '#e8463a', ambulance: '#f4f1ea', icecream: '#ff8fab', tow: '#ffb81f' };
+  const RIDES = ['taxi', 'fire', 'ambulance', 'icecream', 'tow', 'monster'];          // the rides that aren't buses
+  const RIDE_NAME = { taxi: 'taxi', fire: 'fire engine', ambulance: 'ambulance', icecream: 'ice cream van', tow: 'tow truck', monster: 'monster truck' };
+  const RIDE_PAINT = { taxi: '#f5b83d', fire: '#e8463a', ambulance: '#f4f1ea', icecream: '#ff8fab', tow: '#ffb81f', monster: '#9b5de5' };
   const isBus = (ty) => RIDES.indexOf(ty) < 0;
   // the colour a friend's ride is drawn in: a bus in its paint, another ride in its own colour or its classic one
   function lookHex(l) {
@@ -582,12 +582,26 @@
     function ride(ty) {
       const b = kit(0, 0), w = kit(0, 0.35), l = kit(0, 1), s1 = kit(0, 2), s2 = kit(0, 3);
       const L = D.LF, Wd = D.width, hw = Wd / 2, zf = L / 2, zb = -L / 2, CREAM = '#fff6e0', DARK = '#3f3744';
-      for (const az of D.axlesF) b.box(Wd + 0.06, D.tyre + 0.12, D.tyre * 2 + 0.3, DARK, 0, 0.28, az);          // wheel arches
+      const mon = ty === 'monster';
+      if (!mon) for (const az of D.axlesF) b.box(Wd + 0.06, D.tyre + 0.12, D.tyre * 2 + 0.3, DARK, 0, 0.28, az);          // wheel arches
       for (const sx of [-1, 1]) {
-        l.box(0.36, 0.2, 0.08, '#fff3c4', sx * (hw - 0.34), ty === 'taxi' ? 0.68 : 0.9, zf + 0.01);
-        l.box(0.26, 0.3, 0.08, '#ff5a4a', sx * (hw - 0.3), 0.7, zb - 0.02);
+        l.box(0.36, 0.2, 0.08, '#fff3c4', sx * (hw - 0.34), ty === 'taxi' ? 0.68 : mon ? 1.95 : 0.9, zf + 0.01);
+        l.box(0.26, 0.3, 0.08, '#ff5a4a', sx * (hw - 0.3), mon ? 1.75 : 0.7, zb - 0.02);
       }
-      if (ty === 'taxi') {
+      if (mon) {                                                                     // monster truck: high on red springs
+        const FY = 2.25, R = D.tyre;
+        b.box(1.9, 0.25, L - 0.6, '#4a4250', 0, 1.25, 0);                          // the chassis
+        for (const az of D.axlesF) { b.box(2.0, 0.22, 0.22, '#4a4250', 0, R - 0.11, az); for (const sx of [-1, 1]) b.box(0.3, 0.6, 0.3, '#ff5a4a', sx * 0.72, R + 0.1, az); }
+        b.box(Wd, FY - 1.5, L, col, 0, 1.5, 0);                                    // the body
+        b.box(Wd + 0.03, 0.14, L - 0.5, '#c6f25a', 0, 1.78, 0);                    // its lime stripe
+        for (const az of D.axlesF) for (const sx of [-1, 1]) b.box(0.7, 0.14, R * 1.6, deep, sx * D.wheelX, R * 2 + 0.06, az);   // fenders
+        b.box(Wd, 1.3, 1.6, col, 0, FY, 0.95);                                     // the cab
+        w.box(Wd + 0.04, 0.85, 1.3, GLASS, 0, FY + 0.25, 0.95); w.box(Wd - 0.2, 0.85, 0.06, GLASS, 0, FY + 0.25, 1.76);
+        for (const sx of [-1, 1]) { b.box(0.12, 0.35, L / 2 - 0.1, col, sx * (hw - 0.06), FY, -1.45); b.box(0.12, 1.35, 0.12, DARK, sx * 0.8, FY, -0.15); }
+        b.box(1.7, 0.14, 0.14, DARK, 0, 3.6, -0.15);                               // the roll bar and its lamps
+        for (let i = 0; i < 4; i++) l.box(0.22, 0.18, 0.12, '#fff3c4', -0.6 + i * 0.4, 3.74, -0.15);
+        for (const sz of [-1, 1]) b.box(Wd + 0.3, 0.24, 0.24, DARK, 0, 1.26, sz * (zf + 0.2));   // round bumpers
+      } else if (ty === 'taxi') {
         b.box(Wd + 0.04, 0.22, L - 0.1, deep, 0, 0.3, 0);
         b.box(Wd, 0.56, L, col, 0, 0.5, 0);                                         // hood, doors and boot
         b.box(Wd + 0.03, 0.09, L - 0.3, '#26232b', 0, 0.76, 0);                     // the dark band
@@ -816,7 +830,7 @@
           const c = Math.cos(yaw), s = Math.sin(yaw);
           _p.set(ccx + ox * c + oz * s, r.gy + D.tyre, ccz - ox * s + oz * c);
           _e.set(r.spin, yaw + steer, 0); _q.setFromEuler(_e);
-          S.wheels.setMatrixAt(wi++, _m.compose(_p, _q, _s.set(1, wk, wk)));
+          S.wheels.setMatrixAt(wi++, _m.compose(_p, _q, _s.set(D.tyreWidth ? D.tyreWidth / 0.36 : 1, wk, wk)));   // (a monster truck's are fat)
         };
         const front = Math.max(...D.axlesF);
         for (const az of D.axlesF) for (const sx of [-1, 1]) wheel(p.x, p.z, h, sx * (D.wheelX + 0.04), az, az === front ? p.st * 0.8 : 0);
@@ -920,7 +934,7 @@
     for (const wx of bendy ? [16, 36, 74] : [18, 68]) { circ(x, wx, 62, 9, '#3a343f'); circ(x, wx, 62, 4, '#c9d2db'); }
     x.restore();
   }
-  // the same for the other rides (taxi, fire engine, ambulance, ice cream van, tow truck), same size and place
+  // the same for the other rides (taxi, fire engine, ambulance, ice cream van, tow truck, monster truck), same size and place
   function sideRide(x, ox, oy, s, col, type) {
     x.save(); x.translate(ox, oy); x.scale(s, s);
     const part = (X, Y, W, H, R, f) => shaded(x, (p) => rrP(p, X, Y, W, H, R), f);
@@ -946,6 +960,13 @@
       glass(68, 34, 13, 12); part(12, 26, 34, 16, 4, '#fff6e0'); flat(0, 16, 66, 5, '#fff6e0');
       x.fillStyle = '#e0a85a'; x.beginPath(); x.moveTo(24, 6); x.lineTo(38, 6); x.lineTo(31, 18); x.closePath(); x.fill();
       circ(x, 31, 3, 8, '#fff6e0'); wheels = [18, 70];
+    } else if (type === 'monster') {                                    // monster truck: high on big tyres
+      flat(18, 36, 6, 10, '#ff5a4a'); flat(64, 36, 6, 10, '#ff5a4a');
+      part(2, 18, 84, 19, 7, col); part(46, 5, 30, 15, 6, col);
+      glass(52, 8, 18, 9); flat(4, 27, 80, 4, '#c6f25a');
+      flat(36, 1, 4, 18, '#3a343f'); flat(36, 0, 18, 4, '#3a343f');
+      for (const wx of [21, 67]) { circ(x, wx, 50, 15, '#3a343f'); circ(x, wx, 50, 6, '#c9d2db'); }
+      wheels = [];
     } else {                                                             // tow truck
       part(54, 20, 32, 40, 8, col); part(0, 42, 58, 18, 5, '#5a5260');
       glass(64, 26, 16, 14); flat(60, 15, 12, 6, '#ff9d2e');

@@ -783,9 +783,9 @@
   }
   U.secretTurbo = secretTurbo;
   // ---------- the other rides ----------
-  // What kind of ride this is: 'bus', 'taxi', 'fire', 'ambulance', 'icecream' or 'tow' (fleet.js KIND when it says).
+  // What kind of ride this is: 'bus', 'taxi', 'fire', 'ambulance', 'icecream', 'tow' or 'monster' (fleet.js KIND when it says).
   const KIND_OF = { fire: 'fire', fireEngine: 'fire', fireTruck: 'fire', ambulance: 'ambulance', medic: 'ambulance', checkup: 'ambulance',
-    icecream: 'icecream', iceCream: 'icecream', tow: 'tow', towTruck: 'tow', taxi: 'taxi' };
+    icecream: 'icecream', iceCream: 'icecream', tow: 'tow', towTruck: 'tow', taxi: 'taxi', monster: 'monster' };
   const rideKind = (type) => { const K = BB.fleet && BB.fleet.KIND; const k = (K && K[type]) || type; return KIND_OF[k] || KIND_OF[type] || 'bus'; };
   U.rideKind = () => { const B = BB.bus; return B && typeof B.kind === 'string' ? (KIND_OF[B.kind] || 'bus') : rideKind(B && B.type); };
   // put the job's own target back (its arrival callback too) after the wash, or if the child says no
@@ -880,8 +880,8 @@
     syncWash();
   }
   // the Next stop tile's word on a job of the other rides
-  const JOB_WORD = { fire: 'Fire!', ambulance: 'Ambulance', icecream: 'Ice cream', tow: 'Tow' };
-  const JOB_PIC = { fire: 'fire', ambulance: 'medic', icecream: 'icecream', tow: 'tow', taxi: 'taxi' };
+  const JOB_WORD = { fire: 'Fire!', ambulance: 'Ambulance', icecream: 'Ice cream', tow: 'Tow', monster: 'Show' };
+  const JOB_PIC = { fire: 'fire', ambulance: 'medic', icecream: 'icecream', tow: 'tow', taxi: 'taxi', monster: 'monster' };
   const JOB_WORD_TAXI = 'Taxi';
   let jobKey = '';
   function renderJob() {

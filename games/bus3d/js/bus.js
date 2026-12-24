@@ -52,6 +52,7 @@
     fire: { top: 10.6, cruise: 14, accel: 6.4, steer: 0.56 },
     icecream: { top: 9.8, cruise: 13, accel: 6.2, steer: 0.6 },
     tow: { top: 10.8, cruise: 14.5, accel: 6.6, steer: 0.58 },
+    monster: { top: 12.2, cruise: 15.5, accel: 7.8, steer: 0.6 },     // (a little sporty, never wild)
   };
   const W = () => BB.world;
   const wrapA = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
@@ -194,6 +195,7 @@
     const w = M ? M.width : 2.5, ax = M && M.axlesF;
     let z = 1.8, y = 0.95;
     if (B.type === 'bendy') z = -0.1;
+    else if (B.kind === 'monster') { z = -LF / 2 + 0.1; y = 1.9; }     // (high on the bed's back corner, past the huge rear tyre, so the pump stands clear behind it)
     else if (B.type !== 'single' && B.type !== 'double') { z = ax && ax.length > 1 ? ax[1] + WHEEL.r + 0.5 : -LF / 4; y = B.type === 'taxi' ? 0.72 : 0.9; }
     return v.set(w / 2 + 0.03, y, z);
   };
@@ -467,7 +469,7 @@
   let heads, hair, shirts, lightCones, lightPool, beacon, ribbon, ribbonTex, bayGlow, bayTex, wayArrow, jointF = null, jointR = null;
   let M = null;                       // the installed model: {type, roofParts, mounts, routeSign, doorLocal, roofY, paintMats}
   let extras = {}, partT = {}, partW = {}, sirenOn = false, sirenT = 0, sirenHi = false, hooked = null;
-  let WHEEL = { r: 0.52, x: 1.08 };      // the model's tyre radius and wheel offset (the parts shop scales from these)
+  let WHEEL = { r: 0.52, x: 1.08, w: 0 };   // the model's tyre radius, wheel offset and (monster truck) tyre width: the parts shop scales from these
   let roofT = 0;                      // 0 = roof on, 1 = roof lifted away (the stop's cut-away view)
   const rearDummy = new THREE.Object3D();
   // Rounded profile (in x-y) extruded along z: the bus body's soft paper-cut look.
@@ -584,7 +586,8 @@
     partT = { ladder: 0, hatch: 0, boom: 0 }; partW = { ladder: 0, hatch: 0, boom: 0 };
     const bm = extras.boom, br = bm && bm.userData && bm.userData.raise;     // (the tow boom starts part-raised)
     if (br) partT.boom = partW.boom = BB.clamp((bm.rotation.x - br[0]) / ((br[1] - br[0]) || 1), 0, 1);
-    WHEEL = { r: (m.wheels && m.wheels.radius) || 0.52, x: (m.wheels && m.wheels.x) || 1.08 };
+    WHEEL = { r: (m.wheels && m.wheels.radius) || 0.52, x: (m.wheels && m.wheels.x) || 1.08, w: m.tyreWidth || 0 };
+    springs = m.springs || null; resetSprings();
     if (sirenOn) { if (B.kind === 'fire' || B.kind === 'ambulance' || extras.siren) setSirenLights(true); else sirenOn = false; }
     // roof parts fade for the stop's cut-away view: a fleet model hands over its roof material; ours get clones
     const paintMats = [m.paintMaterial || paintMat], roofMats = [];
@@ -969,18 +972,21 @@
   const tyreR = () => (B.parts.wheels === 'big' ? 0.62 : B.parts.wheels === 'chunky' ? 0.57 : 0.52) * WHEEL.r / 0.52;
   // One axle's two wheels (tyres + rims), merged; the wheel spins about x.
   function wheelGeometry() {
-    const w = B.parts.wheels, rim = B.parts.rims, b = BB.mk.builder(), R = tyreR(), Wd = w === 'chunky' ? 0.46 : w === 'big' ? 0.42 : 0.36;
+    // (the monster truck: its own fat tyres, always with deep treads; the rims and Big wheels still change them)
+    const w = B.parts.wheels, rim = B.parts.rims, b = BB.mk.builder(), R = tyreR(), mon = WHEEL.w > 0;
+    const Wd = mon ? WHEEL.w * (w === 'chunky' || w === 'big' ? 1.1 : 1) : w === 'chunky' ? 0.46 : w === 'big' ? 0.42 : 0.36;
     const RIM = { std: ['#dfe3ea', '#aab2bf', 1], star: ['#4a4552', '#e6e9ef', 5], gold: ['#ffd45c', '#d99a1c', 6], red: ['#3a3440', '#ff4a3a', 8], blue: ['#7fb2ff', '#e6f0ff', 6] }[rim] || ['#dfe3ea', '#aab2bf', 1];
     for (const s of [-1, 1]) {
       const x = s * WHEEL.x, face = x + s * (Wd / 2 + 0.01);
       b.add(new THREE.CylinderGeometry(R, R, Wd, 14), '#2f2a33', x, 0, 0, 0, 0, Math.PI / 2);
-      if (w === 'chunky') for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; b.add(new THREE.BoxGeometry(Wd + 0.02, 0.1, 0.16), '#3a3440', x, Math.cos(a) * R, Math.sin(a) * R, 0, a, 0); }
+      if (mon) for (let k = 0; k < 16; k++) { const a = (k + 0.5) / 16 * Math.PI * 2; for (const hh of [-1, 1]) b.add(new THREE.BoxGeometry(Wd * 0.46, 0.16, 0.26), '#3a3440', x + hh * Wd * 0.25, Math.cos(a) * (R - 0.04), Math.sin(a) * (R - 0.04), 0, a + hh * 0.35, 0); }
+      else if (w === 'chunky') for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; b.add(new THREE.BoxGeometry(Wd + 0.02, 0.1, 0.16), '#3a3440', x, Math.cos(a) * R, Math.sin(a) * R, 0, a, 0); }
       if (w === 'white') b.add(new THREE.CylinderGeometry(R * 0.82, R * 0.82, Wd + 0.02, 14), '#fbf7ee', x, 0, 0, 0, 0, Math.PI / 2);
-      const rr = R * (w === 'white' ? 0.6 : 0.55);
+      const rr = R * (mon ? 0.5 : w === 'white' ? 0.6 : 0.55);
       b.add(new THREE.CylinderGeometry(rr, rr, Wd + 0.04, 10), RIM[0], x, 0, 0, 0, 0, Math.PI / 2);
       if (RIM[2] === 1) b.add(new THREE.BoxGeometry(0.05, rr * 1.6, 0.12), RIM[1], face, 0, 0);
       else for (let k = 0; k < RIM[2]; k++) { const a = k / RIM[2] * Math.PI * 2; b.add(new THREE.BoxGeometry(0.05, rr * 0.9, rim === 'red' ? 0.05 : 0.09), RIM[1], face + s * 0.01, Math.cos(a) * rr * 0.45, Math.sin(a) * rr * 0.45, 0, a, 0); }
-      b.add(new THREE.CylinderGeometry(0.08, 0.08, Wd + 0.08, 6), rim === 'blue' ? '#ffffff' : '#5a5260', x, 0, 0, 0, 0, Math.PI / 2);
+      b.add(new THREE.CylinderGeometry(mon ? 0.14 : 0.08, mon ? 0.14 : 0.08, Wd + 0.08, 6), rim === 'blue' ? '#ffffff' : '#5a5260', x, 0, 0, 0, 0, Math.PI / 2);
     }
     return b.geometry();
   }
@@ -1140,6 +1146,44 @@
     if (wobble > 0) { const w = Math.sin(clock * 30) * wobble * 0.05; B.front.rotation.z = w; if (ART) B.rear.rotation.z = -w * 0.7; }
     else { B.front.rotation.z = 0; if (ART) B.rear.rotation.z = 0; }
     B.pos.copy(B.front.position); B.heading = h;
+  }
+
+  // ---------- the monster truck's springs ----------
+  // Its body (fleet.js m.springs, a pivot at axle height) sways on its springs as it drives: it leans out of the
+  // turns, dips its nose when braking and lifts it pulling away, bobs over the little bumps of the road (more the
+  // faster it goes), and the big tyres bob a little each on its own. A bump (bus:bump) or a landing gives it a
+  // springy wobble. B.monsterJump() makes the whole truck bounce up and land with a boing (the monster truck show,
+  // jobs.js); B.bounce(k) is a little springy wobble. All on the game clock: a hold freezes it. Cheap: a few numbers
+  // and three transforms a frame, no new objects.
+  let springs = null, sRoll = 0, sRollV = 0, sPitch = 0, sPitchV = 0, sY = 0, sYV = 0, sLastH = 0, sLastV = 0, jumpT = -1, jumpH = 0;
+  function resetSprings() { sRoll = sRollV = sPitch = sPitchV = sY = sYV = 0; sLastH = h; sLastV = B.speed || 0; jumpT = -1; jumpH = 0; }
+  B.bounce = function (k) { if (springs) sYV -= 1.6 * (k == null ? 1 : +k || 0); };
+  B.monsterJump = function (height) { if (!springs || jumpT >= 0) return false; jumpT = 0; jumpH = height || 1.6; sYV -= 1.2; BB.sfx.boing && BB.sfx.boing(); return true; };
+  B.isJumping = () => jumpT >= 0;
+  BB.on('bus:bump', (e) => { if (springs) sYV -= 1.4 * (0.5 + ((e && e.strength) || 0)); });
+  function updateSprings(dt) {
+    if (!(dt > 0)) return;
+    const v = B.speed || 0, sp = Math.min(1, Math.abs(v) / 9);
+    const yaw = wrapA(h - sLastH) / dt, acc = BB.clamp((v - sLastV) / dt, -12, 12);
+    sLastH = h; sLastV = v;
+    const tRoll = BB.clamp(v * yaw * 0.012, -0.09, 0.09), tPitch = BB.clamp(-acc * 0.006, -0.06, 0.06) * (Math.abs(v) > 0.3 || acc < 0 ? 1 : 0.4);
+    const road = sp * (0.035 * Math.sin(clock * 10.3) + 0.02 * Math.sin(clock * 16.9 + 1.3));
+    const step = Math.min(dt, 0.05);
+    sRollV += (70 * (tRoll - sRoll) - 7 * sRollV) * step; sRoll += sRollV * step;
+    sPitchV += (70 * (tPitch - sPitch) - 7 * sPitchV) * step; sPitch += sPitchV * step;
+    sYV += (90 * (road - sY) - 6 * sYV) * step; sY += sYV * step;
+    sY = BB.clamp(sY, -0.28, 0.25); sRoll = BB.clamp(sRoll, -0.14, 0.14); sPitch = BB.clamp(sPitch, -0.12, 0.12);
+    let air = 0, airPitch = 0;
+    if (jumpT >= 0) {
+      jumpT += dt / 1.1;
+      if (jumpT >= 1) { jumpT = -1; sYV -= 3.2; sPitchV += 0.6; BB.sfx.pop && BB.sfx.pop(); }   // landing: a big springy squash
+      else { air = Math.sin(Math.PI * jumpT) * jumpH; airPitch = -0.12 * Math.cos(Math.PI * jumpT); }
+    }
+    if (air) B.front.position.y += air;
+    springs.rotation.set(sPitch + airPitch, 0, sRoll);
+    springs.position.y = springs.userData.y0 == null ? (springs.userData.y0 = springs.position.y) + sY : springs.userData.y0 + sY;
+    const ws = wheelsF;
+    for (let i = 0; i < ws.length; i++) ws[i].position.y = tyreR() + sp * 0.03 * Math.sin(clock * 12.7 + i * 2.1) + (air ? 0.06 : 0);
   }
 
   // ---------- roads: nearest point, route along the graph, left-lane polyline ----------
@@ -2393,6 +2437,7 @@
     gy += (W().groundY(fx, fz) - gy) * Math.min(1, dt * 8);
     placeModel();
     if (spinHop) { for (const o of [B.front, ART ? B.rear : null, jointF, jointR]) if (o) o.position.y += spinHop; }
+    if (springs) updateSprings(dt);
     laneCheck(dt);
     // leaving the depot (out through its gate), the wash bay, the wash show
     const inYard = B.inDepot();

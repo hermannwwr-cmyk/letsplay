@@ -69,6 +69,7 @@
     wish: null,                  // the ride the child is saving up for (depot.js: the locked ride they tapped last; none = the cheapest)
     wishTold: {},                // how often "you have enough coins for the taxi" was said, per ride (depot.js: a few times, then only the glow)
     stamps: [],                  // the ride that did each of the last jobs (jobs.js: the job-done tickets on the way to a trophy)
+    rideBefore: null,            // the ride driven before Callum took the (free for him) monster truck (depot.js, above)
   });
   // Hats were sold in an earlier build; they're gone from the shop, and depot.js gives their coins back.
   const HAT_PRICES = { party: 5, flowers: 6, bunny: 8, crown: 10 };
@@ -97,6 +98,10 @@
       if (typeof s.wish !== 'string') s.wish = null;
       if (!s.wishTold || typeof s.wishTold !== 'object' || Array.isArray(s.wishTold)) s.wishTold = {};
       s.stamps = (Array.isArray(s.stamps) ? s.stamps : []).filter((v) => typeof v === 'string').slice(-5);
+      // the monster truck is free in Callum mode only (depot.js): outside it, a truck not bought goes back to the ride
+      // driven before it (save.rideBefore), so the older child still saves up for it
+      if (typeof s.rideBefore !== 'string') s.rideBefore = null;
+      if (!BB.callum && s.busType === 'monster' && !s.vehiclesOwned.includes('monster')) s.busType = s.rideBefore && s.rideBefore !== 'monster' ? s.rideBefore : null;
     }
     return s;
   })();
@@ -522,6 +527,16 @@
           paper(x, (p) => rrP(p, 8, 62, 84, 5, 2), '#3a343f', { depth: 0, rim: false });
           for (const wx of [26, 74]) { paper(x, (p) => arcP(p, wx, 80, 10), '#3a343f', { depth: 0.5, rim: false }); dot(x, wx, 80, 4, '#c9d2db'); }
           break;
+        case 'monster':               // a purple monster truck on huge tyres, springs and a roll bar (the truck show's stops)
+          for (const wx of [27, 73]) { BB.paperStroke(x, (p) => { p.moveTo(wx - 6, 58); p.lineTo(wx + 6, 64); p.moveTo(wx - 6, 64); p.lineTo(wx + 6, 70); }, '#ff5a4a', 3); }
+          paper(x, (p) => rrP(p, 30, 18, 6, 16, 2), '#3a343f', { depth: 0, rim: false }); paper(x, (p) => rrP(p, 30, 16, 26, 5, 2), '#3a343f', { depth: 0, rim: false });
+          for (const lx of [34, 42, 50]) dot(x, lx, 15, 2.6, '#fff3c4');
+          paper(x, (p) => rrP(p, 8, 38, 84, 22, 8), '#9b5de5');
+          paper(x, (p) => rrP(p, 50, 22, 32, 20, [9, 9, 2, 2]), '#9b5de5');
+          paper(x, (p) => rrP(p, 56, 27, 20, 12, 3), '#d4eef8', { depth: 0.2, rimW: 1.4 });
+          paper(x, (p) => rrP(p, 10, 48, 80, 4, 2), '#c6f25a', { depth: 0, rim: false });
+          for (const wx of [27, 73]) { paper(x, (p) => arcP(p, wx, 76, 17), '#3a343f', { depth: 0.5 }); paper(x, (p) => arcP(p, wx, 76, 8), '#dfe3ea', { depth: 0.3, rimW: 1.4 }); }
+          break;
         // the fire station (a red firefighter's helmet) and the clinic (a heart: no red cross); first drawn in world.js
         case 'firestation':
           paper(x, (p) => { p.moveTo(10, 74); p.quadraticCurveTo(50, 62, 90, 74); p.quadraticCurveTo(92, 84, 80, 84); p.lineTo(20, 84); p.quadraticCurveTo(8, 84, 10, 74); p.closePath(); }, '#d9382c', { depth: 0.4 });
@@ -547,7 +562,7 @@
   // (world.js keeps older copies of the newer stops' pictures; they are drawn here now, so it leaves BB.pic alone)
   // NOTE for other files: core.js draws every stop and place picture, and this flag tells world.js to leave BB.pic
   // alone (its older copies are no longer used). Add new pictures here, as a case above.
-  BB.pic.extra = { plane: 1, city: 1, lantern: 1, beach: 1, supertree: 1, ferris: 1, wash: 1, fire: 1, medic: 1, icecream: 1, tow: 1, firestation: 1, clinic: 1 };
+  BB.pic.extra = { plane: 1, city: 1, lantern: 1, beach: 1, supertree: 1, ferris: 1, wash: 1, fire: 1, medic: 1, icecream: 1, tow: 1, monster: 1, firestation: 1, clinic: 1 };
 
   // ---------- UI icons: BB.icon(name, size) -> canvas (the HUD, the garage, the cards) ----------
   // home, garage, music, musicOff, sound, soundOff, horn, helper, helperOn, uturn, wheel, handR, handL, siren, sirenOn,
@@ -1058,6 +1073,7 @@
       if (more) return;
       tone(N(24), 0.25, { type: 'sine', vol: 0.08, at: sec }); tone(N(31), 0.35, { type: 'sine', vol: 0.07, at: sec + 0.12 });
     },
+    boing() { tone(N(0), 0.22, { type: 'sine', vol: 0.11, slide: N(17) }); tone(N(17), 0.3, { type: 'triangle', vol: 0.06, at: 0.16, slide: N(5) }); },   // a springy bounce (the monster truck)
     whoosh() { tone(N(5), 0.35, { type: 'triangle', vol: 0.05, slide: N(29) }); },
     // the turbo isn't ready: a short sputter going down (quiet)
     fizz() { tone(N(17), 0.12, { type: 'square', vol: 0.04, slide: N(10) }); tone(N(12), 0.18, { type: 'triangle', vol: 0.06, slide: N(2), at: 0.1 }); },

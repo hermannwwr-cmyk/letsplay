@@ -10,7 +10,7 @@
    shader patch on MeshLambertMaterial does the rest: vertices flagged as paint take the material colour (so a paint
    change is one colour set, shared by all of a bus's materials), lamps and displays glow (setLights), and the door
    leaves slide in the vertex shader (each door is an invisible Object3D that bus.js moves exactly like before).
-   Also five other vehicles kids can drive (taxi, fire engine, ambulance, ice cream van, tow truck), see VEHICLES.
+   Also six other vehicles kids can drive (taxi, fire engine, ambulance, ice cream van, tow truck, monster truck), see VEHICLES.
    Exposes BB.fleet = { TYPES, NAMES, KIND, PAINT, build(type, paint, opts), preview(type, paint), dims(type) }. Conventions as bus.js:
    forward +z, y up, ground y = 0 under the wheels, width 2.5. */
 (function () {
@@ -769,7 +769,7 @@
   }
 
   // ======================================================================================================
-  // ---------- other vehicles kids can drive: taxi, fire engine, ambulance, ice cream van, tow truck ----------
+  // ---------- other vehicles kids can drive: taxi, fire engine, ambulance, ice cream van, tow truck, monster truck ----------
   // Same build() result as the buses (one carriage). Generic: no branding, liveries or service symbols. Each is one
   // opaque mesh (paint, details, lamps, plates), one see-through mesh (glass, cab roof; the taxi also has a kerb-wall
   // mesh for the side cut-away), one wheel mesh per axle and at most one or two moving-part meshes.
@@ -780,6 +780,8 @@
     ambulance: { L: 6.4, W: 2.3, R: 0.47, WX: 0.98, axles: [2.05, -1.9], H: 2.8, paint: '#f4f1ea' },
     icecream: { L: 5.8, W: 2.3, R: 0.46, WX: 0.96, axles: [1.9, -1.7], H: 3.85, paint: '#ff8fab' },
     tow: { L: 6.8, W: 2.4, R: 0.5, WX: 1.02, axles: [2.2, -1.9], H: 2.9, paint: '#ffb81f' },
+    // (the monster truck's W is its body; its huge tyres (TW wide) stand out past it, to WX + TW / 2 each side)
+    monster: { L: 5.9, W: 2.0, R: 0.95, WX: 1.27, TW: 0.66, axles: [1.85, -1.85], H: 3.9, paint: '#9b5de5' },
   };
   // x0..x1, y0..y1, z0..z1 box
   const bx = (k, x0, x1, y0, y1, z0, z1, col, o) => k.box(x1 - x0, y1 - y0, z1 - z0, col, (x0 + x1) / 2, y0, (z0 + z1) / 2, o);
@@ -844,6 +846,21 @@
     k.add(new THREE.ShapeGeometry(sh, 6), col, x + Math.sin(ry) * 0.005, y, z + Math.cos(ry) * 0.005, 0, ry, 0);
   }
 
+  // The monster truck's huge tyres (one axle, spins about x): a fat tyre with deep chunky treads all round, a big
+  // rim and a hub. bus.js builds the same shape from its parts shop (rims, Big wheels) once the truck is driven.
+  function monsterWheel(R, X, Wd) {
+    const b = BB.mk.builder();
+    for (const s of [-1, 1]) {
+      const x = s * X, face = x + s * (Wd / 2 + 0.01), rr = R * 0.5;
+      b.add(new THREE.CylinderGeometry(R - 0.08, R - 0.08, Wd, 16), '#2f2a33', x, 0, 0, 0, 0, Math.PI / 2);
+      for (let k = 0; k < 16; k++) { const a = (k + 0.5) / 16 * Math.PI * 2; for (const h of [-1, 1]) b.add(new THREE.BoxGeometry(Wd * 0.46, 0.16, 0.26), '#3a3440', x + h * Wd * 0.25, Math.cos(a) * (R - 0.04), Math.sin(a) * (R - 0.04), 0, a + h * 0.35, 0); }
+      b.add(new THREE.CylinderGeometry(rr, rr, Wd + 0.04, 12), '#dfe3ea', x, 0, 0, 0, 0, Math.PI / 2);
+      for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; b.add(new THREE.BoxGeometry(0.05, rr * 0.8, 0.12), '#aab2bf', face, Math.cos(a) * rr * 0.5, Math.sin(a) * rr * 0.5, 0, a, 0); }
+      b.add(new THREE.CylinderGeometry(0.14, 0.14, Wd + 0.1, 8), '#5a5260', x, 0, 0, 0, 0, Math.PI / 2);
+    }
+    return b.geometry();
+  }
+
   function vehicle(type, shared, opts) {
     const V = VEHICLES[type], L = V.L, hw = V.W / 2, zf = L / 2, zb = -L / 2, R = V.R;
     const low = new Kit(false), up = new Kit(false);
@@ -852,6 +869,7 @@
     const seats = [], doorsSpec = [], extra = [], ud = {};
     let doorLocal = { x: hw + 0.4, y: 0, z: 0 }, roof1 = V.H, stretcherLocal = null, serverLocal = null;
     let stickerSpots = [];
+    let frame = null, PIV = 0;                           // the monster truck: its axles and springs (they stay put), the body's pivot
     const sk = 0.3;                                      // body bottom (skirt)
     if (type === 'taxi') {
       // a tall generic city cab: hood, a high cabin with a sliding kerb-side door, a lit roof sign, a boot
@@ -1077,6 +1095,69 @@
       doorLocal = { x: hw + 0.6, y: 0, z: (hz0 + hz1) / 2 };
       roof1 = boxTop;
       stickerSpots = [[1.0, 0.95, 0.6], [1.0, -2.45, 0.6], [boxTop + 0.012, -2.0, 0.9]];
+    } else if (type === 'monster') {
+      // a monster truck: a little pickup body high up on red coil springs over four huge chunky tyres, a roll bar
+      // with lamps, exhaust stacks, big round bumpers. Generic, no faces, no branding. The body (low, up) sways on its
+      // springs (bus.js); the axles and springs (frame) stay with the wheels.
+      const FY = 2.25, cab0 = 0.15, cab1 = 1.75, wz0 = 1.95, ROOF = 3.4, BED = 2.6, DK = '#3a3440';
+      PIV = R + 0.3;
+      frame = new Kit(false);
+      for (const z of V.axles) {
+        frame.box(2.0, 0.24, 0.24, '#4a4250', 0, R - 0.12, z);                            // the axle
+        frame.ball(0.3, '#5a5260', 0, R, z, 1, 0.8, 1);                                   // its middle
+        for (const s of [1, -1]) {
+          for (let i = 0; i < 5; i++) frame.add(new THREE.TorusGeometry(0.17, 0.045, 4, 9), '#ff5a4a', s * 0.72, R + 0.2 + i * 0.12, z, Math.PI / 2, 0, 0);   // a red coil spring
+          frame.cyl(0.07, 0.07, 0.75, 6, '#ffd45c', s * 0.72, R + 0.45, z);               // the shock inside it
+        }
+      }
+      frame.box(0.22, 0.22, V.axles[0] - V.axles[1], '#4a4250', 0, R - 0.11, (V.axles[0] + V.axles[1]) / 2);   // the drive shaft
+      // chassis rails, then the painted body block (hood, cab sill and the bed in one), a lime stripe
+      for (const s of [1, -1]) bx(low, s * 0.85 - 0.12, s * 0.85 + 0.12, 1.25, 1.5, zb + 0.3, zf - 0.3, DK);
+      block(low, V.W, 1.5, FY, zb, zf, '~#ffffff', 0.2, 0.14);
+      for (const s of [1, -1]) bx(low, s * hw - 0.015, s * hw + 0.015, 1.78, 1.92, zb + 0.25, zf - 0.25, '#c6f25a');
+      // fender flares over each tyre (a deeper tone of the paint)
+      for (const z of V.axles) for (const s of [1, -1]) low.add(new THREE.TorusGeometry(R + 0.16, 0.11, 4, 10, Math.PI), '~#b8b8b8', s * V.WX, R, z, 0, Math.PI / 2, 0, NO, 1, 1, 3.0);
+      // the cab: painted walls, glass, a roof; the driver inside
+      for (const s of [1, -1]) bx(low, s > 0 ? hw - 0.06 : -hw, s > 0 ? hw : -hw + 0.06, FY, FY + 0.12, cab0, wz0, '~#ffffff');
+      bx(low, -hw, hw, FY, ROOF, cab0, cab0 + 0.08, '~#d8d8d8');
+      bx(low, -hw + 0.06, hw - 0.06, FY - 0.03, FY, cab0, wz0, FLOOR);
+      vDriver(low, -0.45, FY - 0.3, 0.85); vSeat(low, 0.45, FY - 0.3, 0.85, '#6c6470');   // (sitting low, so the driver's cap stays under the roof)
+      const ws = Math.atan2(wz0 - cab1, ROOF - (FY + 0.12)), wl = Math.hypot(wz0 - cab1, ROOF - (FY + 0.12));
+      up.add(new THREE.BoxGeometry(V.W - 0.16, wl, 0.03), GLASS, 0, (FY + 0.12 + ROOF) / 2, (wz0 + cab1) / 2, -ws, 0, 0, { a: GLASS_A });
+      for (const s of [1, -1]) up.add(new THREE.BoxGeometry(0.08, wl, 0.08), FRAME, s * (hw - 0.05), (FY + 0.12 + ROOF) / 2, (wz0 + cab1) / 2, -ws, 0, 0);
+      for (const s of [1, -1]) vWindows(up, s, hw, FY + 0.12, ROOF - 0.02, cab1, cab0 + 0.06, [cab1 - 0.04, 0.95, cab0 + 0.1]);
+      up.add(slab(V.W, ROOF - 0.04, ROOF + 0.16, 0.12, 0.02, cab1 - cab0 + 0.1, 0.05), '~#ffffff', 0, 0, (cab1 + cab0) / 2);
+      low.box(0.16, 0.03, cab1 - cab0 - 0.3, CABIN_LAMP, 0, ROOF - 0.07, (cab1 + cab0) / 2);
+      // a light bar on the cab roof (four lamps, lit with the headlights)
+      up.box(1.5, 0.08, 0.3, FRAME, 0, ROOF + 0.16, 1.2);
+      for (let i = 0; i < 4; i++) up.add(new THREE.CylinderGeometry(0.13, 0.13, 0.1, 10), LAMP_HEAD, -0.54 + i * 0.36, ROOF + 0.33, 1.32, Math.PI / 2, 0, 0);
+      // the open bed: low painted sides, a dark floor, a spare tyre lying in it
+      for (const s of [1, -1]) bx(low, s > 0 ? hw - 0.1 : -hw, s > 0 ? hw : -hw + 0.1, FY, BED, zb + 0.05, cab0, '~#ffffff');
+      bx(low, -hw, hw, FY, BED, zb, zb + 0.1, '~#ffffff');
+      bx(low, -hw + 0.1, hw - 0.1, FY, FY + 0.02, zb + 0.1, cab0, '#4a4250');
+      low.add(new THREE.CylinderGeometry(0.5, 0.5, 0.3, 12), '#2f2a33', 0, FY + 0.17, -1.6); low.add(new THREE.CylinderGeometry(0.25, 0.25, 0.32, 10), '#dfe3ea', 0, FY + 0.17, -1.6);
+      // the roll bar over the bed, with four round lamps on top; two shiny exhaust stacks behind the cab
+      for (const s of [1, -1]) {
+        low.box(0.12, ROOF + 0.25 - FY, 0.12, DK, s * 0.8, FY, -0.15);
+        low.add(new THREE.BoxGeometry(0.1, 1.1, 0.1), DK, s * 0.8, FY + 0.65, -0.55, 0.75, 0, 0);
+        low.cyl(0.09, 0.1, 1.2, 8, '#dfe3ea', s * 0.62, FY + 0.6, -0.08);
+        low.cyl(0.12, 0.12, 0.08, 8, '#5a5260', s * 0.62, FY + 1.2, -0.08);
+      }
+      low.box(1.72, 0.14, 0.14, DK, 0, ROOF + 0.18, -0.15);
+      for (let i = 0; i < 4; i++) { const x = -0.6 + i * 0.4; low.box(0.26, 0.2, 0.14, FRAME, x, ROOF + 0.32, -0.15); low.add(new THREE.CylinderGeometry(0.1, 0.1, 0.06, 10), LAMP_HEAD, x, ROOF + 0.42, -0.06, Math.PI / 2, 0, 0); }
+      // front: grille, lamps, plate and a big round bumper bar; the back the same
+      bx(low, -0.55, 0.55, 1.62, 2.05, zf - 0.02, zf + 0.02, '#3a3440');
+      for (let j = 0; j < 3; j++) bx(low, -0.5, 0.5, 1.7 + j * 0.12, 1.74 + j * 0.12, zf + 0.02, zf + 0.04, '#8a8492');
+      vHeadlights(low, hw, 1.95, zf); vTaillights(low, hw, 1.75, zb);
+      vPlate(low, 1.72, zf + 0.04); vPlate(low, 1.95, zb - 0.04, Math.PI);
+      for (const [z, s] of [[zf, 1], [zb, -1]]) {
+        low.add(new THREE.CylinderGeometry(0.13, 0.13, V.W + 0.3, 8), DK, 0, 1.38, z + s * 0.22, 0, 0, Math.PI / 2);
+        for (const x of [-0.55, 0.55]) low.box(0.12, 0.12, 0.3, DK, x, 1.32, z + s * 0.05);
+      }
+      vMirrors(up, hw, 2.85, cab1 - 0.05);
+      doorLocal = { x: V.WX + V.TW / 2 + 0.45, y: 0, z: 0 };
+      roof1 = ROOF + 0.5;
+      stickerSpots = [[2.0, -1.2, 0.55], [2.06, 1.0, 0.45], [ROOF + 0.17, 0.55, 0.7]];
     } else {
       // tow truck (the makeTowTruck look, drivable): chassis, cab, deck, a boom that raises and a hanging hook
       const FY = 1.2;
@@ -1134,6 +1215,15 @@
     const lowMat = busMaterial(shared, false), upMat = busMaterial(shared, true);
     const lowMesh = new THREE.Mesh(low.geometry(), lowMat); lowMesh.name = 'body'; g.add(lowMesh);
     const upMesh = new THREE.Mesh(up.geometry(), upMat); upMesh.name = 'upper'; upMesh.renderOrder = 3; g.add(upMesh);
+    // the monster truck's body sits on its springs: springs (a pivot at axle height, swayed by bus.js) > body (back
+    // to the truck's own coordinates) > the body's meshes; the axles and springs stay put with the wheels
+    let springs = null, body = null;
+    if (frame) {
+      springs = new THREE.Group(); springs.name = 'springs'; springs.position.y = PIV; g.add(springs);
+      body = new THREE.Group(); body.name = 'sprung'; body.position.y = -PIV; springs.add(body);
+      body.add(lowMesh); body.add(upMesh);
+      const fm = new THREE.Mesh(frame.geometry(), lowMat); fm.name = 'frame'; g.add(fm); extra.push(fm);
+    }
     let kerbMesh = null, kerbMat = null;
     if (kerb !== up) { kerbMat = busMaterial(shared, true); kerbMesh = new THREE.Mesh(kerb.geometry(), kerbMat); kerbMesh.name = 'kerbWall'; kerbMesh.renderOrder = 3; upMesh.add(kerbMesh); }
     if (doors.length) upMesh.onBeforeRender = () => {
@@ -1158,14 +1248,14 @@
 
     const wheels = [], steer = [], hubs = [];
     for (const z of V.axles) {
-      const wm = new THREE.Mesh(wheelGeometry(R, V.WX, R * 0.7), BB.mk.mat); wm.name = 'wheels';
+      const wm = new THREE.Mesh(V.TW ? monsterWheel(R, V.WX, V.TW) : wheelGeometry(R, V.WX, R * 0.7), BB.mk.mat); wm.name = 'wheels';
       wm.position.set(0, R, z); wm.rotation.order = 'YXZ'; g.add(wm); wheels.push(wm);
       if (z === V.axles[0]) steer.push(wm);
       const hub = new THREE.Group(); hub.name = 'wheelHub'; hub.position.set(0, R, z); g.add(hub); hubs.push(hub);
     }
     let blob = null;
-    if (opts.shadow !== false && BB.mk.blob) { blob = BB.mk.blob(V.W * 1.8, L + 1.9); blob.position.y = 0.08; g.add(blob); }
-    return { g, L, zf, zb, V, lowMesh, upMesh, kerbMesh, extra, mats: [lowMat, upMat, kerbMat].filter(Boolean), seats, doors, wheels, steer, hubs, blob,
+    if (opts.shadow !== false && BB.mk.blob) { blob = BB.mk.blob(V.TW ? (V.WX + V.TW / 2) * 2.6 : V.W * 1.8, L + 1.9); blob.position.y = 0.08; g.add(blob); }
+    return { g, L, zf, zb, V, lowMesh, upMesh, kerbMesh, extra, mats: [lowMat, upMat, kerbMat].filter(Boolean), seats, doors, wheels, steer, hubs, blob, springs, body,
       roof1, moving, doorLocal, stretcherLocal, serverLocal, stickerSpots, wipers: [] };
   }
 
@@ -1176,9 +1266,10 @@
     const F = vehicle(type, shared, opts);
     F.g.name = type;
     const mount = (parent, name, x, y, z, ry) => { const m = new THREE.Group(); m.name = name; m.position.set(x, y, z); m.rotation.y = ry || 0; parent.add(m); return m; };
+    const BG = F.body || F.g, bumpY = F.body ? 1.08 : 0, bumpZ = F.body ? 0.18 : 0;   // (the monster truck's bumpers ride high, on its body)
     const partMounts = {
-      lightsFront: mount(F.g, 'lightsFront', 0, 0, F.zf), bumperFront: mount(F.g, 'bumperFront', 0, 0, F.zf),
-      bumperRear: mount(F.g, 'bumperRear', 0, 0, F.zb, Math.PI), roofFront: mount(F.upMesh, 'roofFront', 0, F.roof1, F.zf),
+      lightsFront: mount(F.g, 'lightsFront', 0, 0, F.zf), bumperFront: mount(BG, 'bumperFront', 0, bumpY, F.zf + bumpZ),
+      bumperRear: mount(BG, 'bumperRear', 0, bumpY, F.zb - bumpZ, Math.PI), roofFront: mount(F.upMesh, 'roofFront', 0, F.roof1, F.zf),
       underglow: mount(F.g, 'underglow', 0, 0.06, 0), underglowRear: null, wheelHubs: F.hubs,
     };
     partMounts.bumperFront.scale.x = partMounts.bumperRear.scale.x = V.W / 2.5;
@@ -1186,9 +1277,9 @@
     partMounts.lightsFront.userData = { headlightY: 0.7, windscreenBottom: 1.1, roofY: F.roof1 };
     const hw = V.W / 2, sp = F.stickerSpots;
     const stickerAnchors = [
-      [anchor(F.g, hw + 0.03, sp[0][0], sp[0][1], Math.PI / 2, 0, sp[0][2]), anchor(F.g, -hw - 0.03, sp[0][0], sp[0][1], -Math.PI / 2, 0, sp[0][2])],
-      [anchor(F.g, hw + 0.03, sp[1][0], sp[1][1], Math.PI / 2, 0, sp[1][2]), anchor(F.g, -hw - 0.03, sp[1][0], sp[1][1], -Math.PI / 2, 0, sp[1][2])],
-      [anchor(F.kerbMesh || F.g, 0, sp[2][0], sp[2][1], 0, -Math.PI / 2, sp[2][2])],
+      [anchor(BG, hw + 0.03, sp[0][0], sp[0][1], Math.PI / 2, 0, sp[0][2]), anchor(BG, -hw - 0.03, sp[0][0], sp[0][1], -Math.PI / 2, 0, sp[0][2])],
+      [anchor(BG, hw + 0.03, sp[1][0], sp[1][1], Math.PI / 2, 0, sp[1][2]), anchor(BG, -hw - 0.03, sp[1][0], sp[1][1], -Math.PI / 2, 0, sp[1][2])],
+      [anchor(F.kerbMesh || BG, 0, sp[2][0], sp[2][1], 0, -Math.PI / 2, sp[2][2])],
     ];
     // the light bar's siren: lamp groups A and B flash in turn while on (driven from the body mesh's draw)
     let siren = null;
@@ -1215,6 +1306,7 @@
       roofParts: [F.upMesh], kerbWallParts: F.kerbMesh ? [F.kerbMesh] : [], kerbWallMaterial: F.kerbMesh ? F.kerbMesh.material : null,
       wipers: [], stickerAnchors, partMounts, shadows: F.blob ? [F.blob] : [],
       routeSign: { setNumber: sign.setNumber, setDest: sign.setDest, get number() { return sign.number; } },
+      springs: F.springs, tyreWidth: V.TW || 0,
       userData, siren, ladder: userData.ladder, hatch: userData.hatch, boom: userData.boom, hook: userData.hook,
       paintMaterial: F.mats[0], materials: F.mats, roofMaterial: F.upMesh.material,
       setPaint(c) { shared.paint.set(c); },
@@ -1259,7 +1351,7 @@
     if (VEHICLES[type]) {
       const V = VEHICLES[type];
       return { type, kind: type, tyre: V.R, wheelX: V.WX, width: V.W, LF: V.L, LR: 0, GAP: 0, axlesF: V.axles.slice(), axlesR: [],
-        doorsF: [], doorsR: [], deck: 1, roof: V.H, paint: V.paint, seats: { taxi: 4, fire: 4, ambulance: 2, icecream: 0, tow: 0 }[type] };
+        doorsF: [], doorsR: [], deck: 1, roof: V.H, paint: V.paint, seats: { taxi: 4, fire: 4, ambulance: 2, icecream: 0, tow: 0, monster: 0 }[type], tyreWidth: V.TW || 0 };
     }
     const base = { tyre: TYRE_R, wheelX: WHEEL_X, width: WIDTH };
     base.kind = 'bus';
@@ -1273,12 +1365,12 @@
   }
 
   BB.fleet = {
-    TYPES: ['bendy', 'double', 'single', 'taxi', 'fire', 'ambulance', 'icecream', 'tow'],
+    TYPES: ['bendy', 'double', 'single', 'taxi', 'fire', 'ambulance', 'icecream', 'tow', 'monster'],
     NAMES: { bendy: 'Bendy bus', double: 'Double-decker', single: 'Single-decker', taxi: 'Taxi', fire: 'Fire engine',
-      ambulance: 'Ambulance', icecream: 'Ice cream van', tow: 'Tow truck' },
-    KIND: { bendy: 'bus', double: 'bus', single: 'bus', taxi: 'taxi', fire: 'fire', ambulance: 'ambulance', icecream: 'icecream', tow: 'tow' },
+      ambulance: 'Ambulance', icecream: 'Ice cream van', tow: 'Tow truck', monster: 'Monster truck' },
+    KIND: { bendy: 'bus', double: 'bus', single: 'bus', taxi: 'taxi', fire: 'fire', ambulance: 'ambulance', icecream: 'icecream', tow: 'tow', monster: 'monster' },
     // default paint of each type (buses use the save's paint)
-    PAINT: { taxi: '#f5b83d', fire: '#e8463a', ambulance: '#f4f1ea', icecream: '#ff8fab', tow: '#ffb81f' },
+    PAINT: { taxi: '#f5b83d', fire: '#e8463a', ambulance: '#f4f1ea', icecream: '#ff8fab', tow: '#ffb81f', monster: '#9b5de5' },
     build, preview, dims,
   };
 })();

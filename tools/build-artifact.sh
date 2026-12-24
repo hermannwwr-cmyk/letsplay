@@ -30,7 +30,7 @@ def rep(a, b):
 rep("cash: Math.max(0, BB.store.get('cash', 0) | 0),", "cash: Math.max(500, BB.store.get('cash', 0) | 0) /* PREVIEW BUILD ONLY */,")
 rep("  const S = BB.save;\n", "  const S = BB.save;\n  try { S.upgrades.horn = true; S.upgrades.sticker3 = true; } catch (e) { /* PREVIEW BUILD ONLY: the Extras unlocked */ }\n")
 rep("const partOwned = (kind, id, i) => i === 0 || S.partsOwned.includes(partKey(kind, id));", "const partOwned = (kind, id, i) => true;   // PREVIEW BUILD ONLY")
-rep("const ownsVeh = (id) => !VEH_PRICE[id] || S.vehiclesOwned.includes(id);", "const ownsVeh = (id) => true;   // PREVIEW BUILD ONLY")
+rep("const ownsVeh = (id) => !VEH_PRICE[id] || S.vehiclesOwned.includes(id) || (!!BB.callum && CALLUM_FREE.includes(id));", "const ownsVeh = (id) => true;   // PREVIEW BUILD ONLY")
 rep("const own = S.paints.includes(p.id);", "const own = true;   // PREVIEW BUILD ONLY")
 rep("const own = S.stickersOwned.includes(st.id),", "const own = true /* PREVIEW BUILD ONLY */,")
 open(f, 'w').write(s)

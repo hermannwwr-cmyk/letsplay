@@ -45,7 +45,7 @@ async function boot(opts = {}) {
     if (/^(SAY|END|CUT|DROP) /.test(t)) speech.push(t);
     if (t.startsWith('LOG ')) console.log(t);
   });
-  const save = Object.assign({ jobsDone: 6, questions: 14, seen: { add: true, sub: true, downstairs: true }, skill: 3.2, vehiclesOwned: ['bendy', 'double', 'single', 'taxi', 'fire', 'ambulance', 'icecream', 'tow'], busType: opts.type || 'bendy', xmas: 'off' }, opts.save || {});
+  const save = Object.assign({ jobsDone: 6, questions: 14, seen: { add: true, sub: true, downstairs: true }, skill: 3.2, vehiclesOwned: ['bendy', 'double', 'single', 'taxi', 'fire', 'ambulance', 'icecream', 'tow', 'monster'], busType: opts.type || 'bendy', xmas: 'off' }, opts.save || {});
   if (!opts.noStub) await page.addInitScript(speechStub, [opts.nosave ? null : save, opts.force || null]);
   await page.goto(opts.url || `http://127.0.0.1:${port}/index.html`);
   const T = { page, browser, srv, errors, speech, close: async () => { await browser.close(); srv.close(); } };

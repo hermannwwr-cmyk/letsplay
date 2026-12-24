@@ -87,7 +87,7 @@
     q.choices = makeChoices(q);
     return q;
   }
-  const CALLUM_THINGS = { bags: 'bags', fighter: 'firefighters', teddy: 'teddy bears', icecream: 'ice creams', car: 'cars', window: 'windows' };
+  const CALLUM_THINGS = { bags: 'bags', fighter: 'firefighters', teddy: 'teddy bears', icecream: 'ice creams', car: 'cars', window: 'windows', bale: 'hay bales', ball: 'balls' };
   // after a right answer: tries = wrong tries before it
   function learn(q) {
     if (q.callum) return;                     // Callum's answers leave the older child's level alone
@@ -1184,6 +1184,7 @@
       `<rect x="7" y="10" width="26" height="25" rx="5" fill="${c}"/><path d="M27 12 Q33 12 33 18 V30 Q33 35 28 35 H27Z" fill="#000" opacity=".13"/>` +
       `<rect x="7" y="19" width="26" height="4" fill="#ffd45c"/><circle cx="12" cy="37" r="2" fill="#3a2a3c"/><circle cx="28" cy="37" r="2" fill="#3a2a3c"/></svg>`;
   }
+  const SHOW_BALLS = ['#ef5a4b', '#4fa3e0', '#f5b83d', '#5cb85c', '#8e62c8'];      // the show's balls: ball i on the card = ball i in 3D
   // Pictures for the vehicle jobs' questions (the same flat paper-cut style as the faces).
   const ICONS = {
     window: () => '<svg viewBox="0 0 40 40"><rect x="6" y="6" width="28" height="28" rx="4" fill="#c84a3c"/><rect x="10" y="10" width="20" height="20" rx="2" fill="#9cc7dc"/>' +
@@ -1196,6 +1197,11 @@
       '<circle cx="16" cy="14" r="1.3" fill="#3a2a3c"/><circle cx="24" cy="14" r="1.3" fill="#3a2a3c"/><path d="M28 30 Q33 30 33 26" stroke="#9b6238" stroke-width="3" fill="none"/><rect x="15" y="26" width="10" height="5" rx="2" fill="#ff8fab"/></svg>',
     icecream: (i) => `<svg viewBox="0 0 40 40"><path d="M12 20 L20 38 L28 20Z" fill="#e2b07c"/><path d="M14 23 L26 23 M16 28 L24 28" stroke="#c58a55" stroke-width="1.5"/>` +
       `<circle cx="20" cy="15" r="9" fill="${['#ff8fab', '#fff3d6', '#8b5a3c', '#8fe0c4'][i % 4]}"/><circle cx="16" cy="11" r="2" fill="#fff" opacity=".6"/><circle cx="21" cy="5" r="2.5" fill="#ef5a4b"/></svg>`,
+    // the monster truck show: a round hay bale (its rolled face, with a twine band) and a big bouncy ball
+    bale: () => '<svg viewBox="0 0 40 40"><circle cx="20" cy="21" r="16" fill="#e8c35a"/><path d="M31 10 A16 16 0 0 1 9 33 Q30 33 31 10Z" fill="#000" opacity=".12"/>' +
+      '<path d="M20 21 m-4 0 a4 4 0 1 1 8 0 a8 8 0 1 1 -16 0 a12 12 0 1 1 24 0" stroke="#c99a3a" stroke-width="2" fill="none"/><rect x="4" y="18" width="32" height="3" fill="#b5793e" opacity=".55"/></svg>',
+    ball: (i) => `<svg viewBox="0 0 40 40"><circle cx="20" cy="21" r="15" fill="${SHOW_BALLS[i % 5]}"/><path d="M5.5 18 Q20 26 34.5 18 L35 22 Q20 30 5 22Z" fill="#fff6e0"/>` +
+      `<path d="M31 10 A15 15 0 0 1 9 32 Q30 32 31 10Z" fill="#000" opacity=".13"/><circle cx="14" cy="13" r="3" fill="#fff" opacity=".6"/></svg>`,
     car: (i) => `<svg viewBox="0 0 40 40"><path d="M5 26 V21 Q5 18 8 18 L12 12 Q13 10 16 10 H25 Q28 10 29 12 L33 18 Q36 18 36 21 V26Z" fill="${['#4fa3e0', '#f5b83d', '#5cb85c', '#ef5a4b', '#8e62c8'][i % 5]}"/>` +
       `<path d="M14 18 L16.5 13 H20 V18Z M22 18 V13 H25 L28 18Z" fill="#cfe9f5"/><circle cx="12" cy="27" r="4.5" fill="#3a2a3c"/><circle cx="29" cy="27" r="4.5" fill="#3a2a3c"/><circle cx="12" cy="27" r="1.8" fill="#c8c0b8"/><circle cx="29" cy="27" r="1.8" fill="#c8c0b8"/></svg>`,
   };
@@ -2170,7 +2176,7 @@
   // what to say when a job is done: the trip's own words, else never the same twice running
   const DONE_LINES = ['Job done! Great driving!', 'Job done! Everybody got there!', 'All done! What a captain!', 'Job done! Super driving!'];
   const VEH_DONE = { taxi: 'Taxi job done! Great driving!', fire: 'Fire engine job done! What a hero!', ambulance: 'Ambulance job done! Everybody feels better!',
-    icecream: 'Ice cream job done! Yum yum!', tow: 'Tow truck job done! Great driving!' };
+    icecream: 'Ice cream job done! Yum yum!', tow: 'Tow truck job done! Great driving!', monster: 'Monster truck job done! What a show!' };
   let lastDone = '';
   function doneLine(job) {
     let l = job.vehicle ? VEH_DONE[job.vehicle] : job.theme && THEMES[job.theme] ? THEMES[job.theme].done : null;
@@ -2211,7 +2217,7 @@
   // Each vehicle job is a few legs: drive to a place, then a little scene with spoken lines and one or two questions on
   // the card (the vehicle's own pictures + the written sum, every number 0-10, adding and taking away, the same
   // teaching on wrong answers, 1 coin each, never lost). Everything new in bus.js / world.js is feature-detected.
-  const VEHICLES = ['taxi', 'fire', 'ambulance', 'icecream', 'tow'];
+  const VEHICLES = ['taxi', 'fire', 'ambulance', 'icecream', 'tow', 'monster'];
   let legGen = 0;                  // bumps when a vehicle scene should stop (Home, bedtime); a right answer doesn't
   function vehicleKind() {
     const B = BB.bus, F = BB.fleet;
@@ -2348,6 +2354,13 @@
       ? { n: `${pl(q.n, 'ice cream is', 'ice creams are')} on the stand.`, k: `${q.k} ${plural(q.k, 'is', 'are')} sold.`, ask: 'How many ice creams are left?' }
       : { n: `${pl(q.n, 'ice cream is', 'ice creams are')} on the stand.`, k: `${q.k} more ${plural(q.k, 'is', 'are')} made.`, ask: 'How many ice creams now?' },
     cones: (q) => ({ n: `${pl(q.n, 'ice cream is', 'ice creams are')} on the stand.`, k: `${q.k} more ${plural(q.k, 'is', 'are')} made.`, ask: 'How many ice creams now?' }),
+    // the monster truck show (the bales and balls stand in a row by the truck)
+    bales: (q) => q.kind === 'add'
+      ? { n: `${pl(q.n, 'hay bale is', 'hay bales are')} in a row.`, k: `${q.k} more ${plural(q.k, 'rolls', 'roll')} in.`, ask: 'How many hay bales now?' }
+      : { n: `${pl(q.n, 'hay bale is', 'hay bales are')} in a row.`, k: `${q.k} ${plural(q.k, 'rolls', 'roll')} away to the farm.`, ask: 'How many hay bales are left?' },
+    balls: (q) => q.kind === 'add'
+      ? { n: `${pl(q.n, 'big ball is', 'big balls are')} by the truck.`, k: `${q.k} more ${plural(q.k, 'bounces', 'bounce')} in.`, ask: 'How many balls now?' }
+      : { n: `${pl(q.n, 'big ball is', 'big balls are')} by the truck.`, k: `${q.k} ${plural(q.k, 'bounces', 'bounce')} away.`, ask: 'How many balls are left?' },
     yard: (q, lot = 'the yard') => q.kind === 'add'
       ? { n: `${pl(q.n, 'car is', 'cars are')} in ${lot}.`, k: `${q.k} more ${plural(q.k, 'car comes', 'cars come')} in.`, ask: `How many cars are in ${lot} now?` }
       : { n: `${pl(q.n, 'car is', 'cars are')} in ${lot}.`, k: `${q.k} ${plural(q.k, 'is', 'are')} fixed and ${plural(q.k, 'drives', 'drive')} away.`, ask: 'How many cars are left?' },
@@ -2477,6 +2490,16 @@
           b.box(1.16, 0.1, 0.16, '#c84a3c', x, y - 0.1, 1.52);
         }
       }),
+      // the monster truck show: a round hay bale lying on its side (centred on its middle, so it can roll; a twine
+      // band and a darker stroke on its face show it turning) and big bouncy balls with a cream band, one per colour
+      bale: mk((b) => {
+        b.add(new THREE.CylinderGeometry(0.45, 0.45, 0.75, 12), '#e8c35a', 0, 0, 0, 0, Math.PI / 2);
+        b.add(new THREE.CylinderGeometry(0.3, 0.3, 0.77, 12), '#d9b04a', 0, 0, 0, 0, Math.PI / 2);
+        b.add(new THREE.CylinderGeometry(0.13, 0.13, 0.79, 8), '#c99a3a', 0, 0, 0, 0, Math.PI / 2);
+        for (const z of [-0.2, 0.2]) b.add(new THREE.CylinderGeometry(0.465, 0.465, 0.05, 12), '#b5793e', 0, 0, z, 0, Math.PI / 2);
+        b.box(0.05, 0.32, 0.8, '#b5793e', 0, 0.1, 0);
+      }),
+      balls: SHOW_BALLS.map((c) => mk((b) => { b.ball(0.4, c, 0, 0, 0, 1); b.add(new THREE.CylinderGeometry(0.405, 0.405, 0.12, 12), '#fff6e0', 0, -0.06, 0, 0, 0, 0.35); })),
       // a puff of smoke coming out of a window (it sits on the pane's lower edge and leans out toward the viewer)
       smoke: mk((b) => { b.ball(0.36, '#8a8290', 0, 0.5, 0.25); b.ball(0.28, '#a8a0ae', 0.26, 0.72, 0.36); b.ball(0.26, '#9a93a0', -0.25, 0.74, 0.3); b.ball(0.24, '#bdb6c2', 0.02, 1.0, 0.42); }),
     };
@@ -2836,6 +2859,75 @@
     };
     return S;
   }
+  // The monster truck show: hay bales (round ones, rolled along the pavement) or big bouncy balls, in two rows of five
+  // by the truck like the card's ten-frame (ball i the colour of picture i). Kind, never rough: the bales roll in or
+  // roll away to the farm, the balls bounce in out of the truck's bed or bounce away; the truck itself only ever
+  // bounces on its springs and jumps on the spot (BB.bus.monsterJump, after the question). Hands-on: drag each new
+  // bale into the row / tap the truck to bounce out each new ball / tap the bales or balls that go.
+  function showScene(thing) {
+    const big = innerHeight <= 520 ? 1.2 : 1, ball = thing === 'ball', r = (ball ? 0.4 : 0.45) * big;   // (the things stand on their middles)
+    const G = sceneGeos(), slot = tray(2.5, -2.0, 1.05 * big, 1.35 * big, r, 0.5), f = slot.f;
+    const make = (i, pop) => scnMesh(ball ? G.balls[i % 5] : G.bale, slot(i), slot.face, pop, big !== 1 ? big : true);
+    // the bales still to come stand ahead of the row, by the truck's nose
+    const pile = (j) => { const p = kerbSpot(3.3 + Math.floor(j / 5) * 1.1 * big, 1.2 + (j % 5) * 1.1 * big, false); p.y = GROUND + r; return p; };
+    const bedP = () => { const v = new THREE.Vector3(0, 2.9, -1.5); BB.bus.front.updateMatrixWorld(); return BB.bus.front.localToWorld(v); };
+    const bounce = (k) => vcall(['bounce'], k);
+    // a bale rolls (turning on its own axle) from where it is to `to`; along the kerb it turns, out or in it slides
+    const roll = (m, to, dur, hop = 0) => {
+      const a = m.position.clone(), z0 = m.rotation.z, d = ((to.x - a.x) * f.fx + (to.z - a.z) * f.fz) / r;
+      return tween(dur, (t) => { const e = 1 - (1 - t) * (1 - t); m.position.lerpVectors(a, to, e); m.position.y = a.y + (to.y - a.y) * e + Math.sin(t * Math.PI) * hop; m.rotation.z = z0 + d * e; });
+    };
+    // a ball bounces from where it is to `to`: a high hop, then a little one
+    const boing = (m, to, dur) => {
+      const a = m.position.clone(), mid = a.clone().lerp(to, 0.75);
+      return tween(dur * 0.65, (t) => { m.position.lerpVectors(a, mid, t); m.position.y = a.y + (mid.y - a.y) * t + Math.sin(t * Math.PI) * 1.8; })
+        .then(() => { BB.sfx.boing && BB.sfx.boing(); return tween(dur * 0.35, (t) => { m.position.lerpVectors(mid, to, t); m.position.y = mid.y + (to.y - mid.y) * t + Math.sin(t * Math.PI) * 0.5; }); });
+    };
+    let coming = [];
+    const S = {
+      pitch: 26,          // (from a little above, the near row a long step nearer and between the far one's things: both rows read)
+      show(n) { while (SCN.items.length < n) SCN.items.push(make(SCN.items.length, false)); },
+      add(i) {
+        const to = slot(i), m = make(i, false); SCN.items[i] = m;
+        if (ball) { m.position.copy(bedP()); return boing(m, to, 0.9); }
+        m.position.copy(to).add(new THREE.Vector3(f.fx * 4, 0, f.fz * 4)); return roll(m, to, 0.8);
+      },
+      remove(i) {         // a bale rolls away to the farm, a ball bounces away; both shrink away at the end
+        const m = SCN.items[i]; if (!m) return; SCN.items[i] = null; SCN.extra.push(m);
+        const a = m.position.clone(), away = a.clone().add(new THREE.Vector3(f.ox * 1.6 - f.fx * 6, 0, f.oz * 1.6 - f.fz * 6)), s0 = m.userData.sc || 1;
+        const go = ball
+          ? tween(1.2, (t) => { m.position.lerpVectors(a, away, t); m.position.y = a.y + Math.abs(Math.sin(t * Math.PI * 3)) * (1.4 * (1 - t) + 0.2); m.scale.setScalar(s0 * Math.max(0.01, t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3)); })
+          : roll(m, away, 1.2).then(() => tween(0.25, (t) => m.scale.setScalar(s0 * Math.max(0.01, 1 - t))));
+        return go.then(() => { SCN.extra = SCN.extra.filter((x) => x !== m); scnDrop(m); });
+      },
+      prep(q) {
+        coming = [];
+        if (q.kind !== 'add' || ball) return;
+        for (let j = 0; j < q.k; j++) { const m = make(q.n + j, true); m.position.copy(pile(j)); coming.push(m); SCN.extra.push(m); }
+      },
+      hands(q, step) {
+        if (q.kind === 'add' && ball) {     // each tap on the truck bounces one more ball out of its bed into the row
+          return { kind: 'tap', count: q.k, repeat: true, say: `Tap the monster truck to bounce ${pl(q.k, 'more ball', 'more balls')}!`, hint: 'Tap the monster truck!',
+            targets: [rideTarget(bedP())],
+            bubble: (j, idx, out) => { out.copy(slot(q.n + j)); out.y += 1.1 * big; },
+            act: (j) => { const i = q.n + j, m = make(i, true); m.position.copy(bedP()); SCN.items[i] = m; step(i); bounce(0.7); return boing(m, slot(i), 0.9); } };
+        }
+        if (q.kind === 'add') {              // drag each new bale into the row (it rolls into its place)
+          spreadRow(coming);
+          return { kind: 'drag', count: q.k, plane: GROUND + r, say: `Roll ${pl(q.k, 'more hay bale', 'more hay bales')} into the row!`, hint: 'Tap a hay bale, or pull it to the green ring!',
+            targets: coming.map((m) => (out) => out.copy(m.position)), drop: (out, idx, j) => out.copy(slot(q.n + j)),
+            drag: (idx, p) => { if (p) coming[idx].position.set(p.x, GROUND + r, p.z); },
+            bubble: (j, idx, out) => { out.copy(slot(q.n + j)); out.y += 1.1 * big; },
+            act: (j, idx) => { const m = coming[idx], i = q.n + j; SCN.extra = SCN.extra.filter((x) => x !== m); SCN.items[i] = m; SCN.look[i] = q.n + idx; step(i); bounce(0.4); return roll(m, slot(i), 0.6, 0.25); } };
+        }
+        const ta = takeAway(q, slot, 0.1, false, 1.1 * big);
+        return { kind: 'tap', count: q.k, say: ball ? `Tap ${pl(q.k, 'ball', 'balls')} to bounce away!` : `Tap ${pl(q.k, 'hay bale', 'hay bales')} to roll away!`, hint: ball ? 'Tap a ball!' : 'Tap a hay bale!',
+          targets: ta.targets, bubble: ta.bubble, bubbleFollow: true, act: (j, t) => { const i = ta.take(j, t); step(i); S.remove(i); } };
+      },
+      points: () => Array.from({ length: 10 }, (_, i) => slot(i)).concat(coming.map((m) => m.position.clone())),   // (the whole row)
+    };
+    return S;
+  }
   // a hose (or any tube) along a list of points, as open five-sided pipes in the builder
   const TUBE = new THREE.CylinderGeometry(1, 1, 1, 5, 1, true), _up = new THREE.Vector3(0, 1, 0);
   function tube(b, pts, r, color) {
@@ -2994,8 +3086,8 @@
   // taxi stand, the check-up stop, the ice cream stop), a column of smoke where the fire is, the broken-down car
   // with a warning triangle for the tow truck. The marker goes when the job ends (or Home, bedtime).
   let marker = null;
-  const MARK_PIC = { taxi: 'taxi', ambulance: 'medic', icecream: 'icecream', tow: 'tow', pump: 'pump' };
-  const MARK_RIM = { taxi: '#f5b83d', ambulance: '#ff8fab', icecream: '#8fd3e8', tow: '#f28b4b', pump: '#19a79b' };
+  const MARK_PIC = { taxi: 'taxi', ambulance: 'medic', icecream: 'icecream', tow: 'tow', pump: 'pump', monster: 'monster' };
+  const MARK_RIM = { taxi: '#f5b83d', ambulance: '#ff8fab', icecream: '#8fd3e8', tow: '#f28b4b', pump: '#19a79b', monster: '#9b5de5' };
   const rideTexs = {};
   function rideMarkTex(kind) {
     if (rideTexs[kind]) return rideTexs[kind];
@@ -3088,7 +3180,7 @@
     const W = BB.world, stops = (W.stops || []).filter((s) => s && s.pos && s.say && s.edge != null);
     // the first leg runs from where the vehicle is (its bay, or the road / the depot yard), every leg ~7 s
     const at = BB.bus.atStop, from0 = at && at.edge != null && at.id !== 'depot' && at.id !== 'wash' ? at : null;
-    const spot = kind === 'icecream' ? null : legTo(from0, spots({ taxi: 'picnic', fire: 'fire', ambulance: 'picnic', tow: 'car' }[kind]), [], null, kind === 'fire' ? tagged('fire2') : null);
+    const spot = kind === 'icecream' ? null : legTo(from0, spots({ taxi: 'picnic', fire: 'fire', ambulance: 'picnic', tow: 'car', monster: 'show' }[kind]), [], null, kind === 'fire' ? tagged('fire2') : null);
     const L = [];
     const carry = { bags: null, teddies: null };
     if (kind === 'taxi') {
@@ -3165,6 +3257,28 @@
         queueKids(2); await wait(400);
         for (const m of J.waiting.splice(0)) { m.userData.jump = 1; J.extras.push(m); BB.later(900, () => walkAway(m)); }
         hatch(false); await say('Yummy! Bye bye!');
+      } });
+    } else if (kind === 'monster') {
+      // the monster truck show: hay bales to roll into a row, then at the next show big bouncy balls (taking away
+      // once the child has learned it, else adding; Callum: counting onto an empty row); after each question the
+      // truck does a big bounce on the spot
+      const show2 = legTo(spot, spots('show'), [spot]);
+      const hooray = async (ok, line) => {
+        if (!ok()) return;
+        await say(BB.pick(['Watch this! Big bounce!', 'Ready? Boing!'])); if (!ok()) return;
+        vcall(['monsterJump'], 1.6); BB.sfx.cheer(); if (BB.ui && BB.ui.confetti) BB.ui.confetti(0.7);
+        await wait(1300); if (!ok()) return;
+        await say(line);
+      };
+      L.push({ to: spot, start: BB.pick([`Monster truck! Let's drive to the truck show${where(spot)}!`, `Vroom vroom! It's monster truck show time${where(spot)}! Let's go!`]), run: async (ok) => {
+        await say('Welcome to the monster truck show!'); if (!ok()) return;
+        const q = legQ('add', null, WORDS.bales, 'bale'); q.scene = showScene('bale'); await askScene(q); if (!ok()) return;
+        await hooray(ok, 'Hooray! What a bounce!');
+      } });
+      L.push({ to: show2, go: sayOf(show2) === sayOf(spot) ? 'Now drive to the next show!' : `Now drive to the next show at ${sayOf(show2)}!`, run: async (ok) => {
+        await say('Here come the bouncy balls!'); if (!ok()) return;
+        const q = legQ(CALLUM ? 'add' : 'sub', null, WORDS.balls, 'ball'); q.scene = showScene('ball'); await askScene(q); if (!ok()) return;
+        await hooray(ok, 'What a show! Thank you, monster truck!');
       } });
     } else if (kind === 'tow') {
       // the depot yard when it's just down the road, else the car park nearby (the cars are drawn beside the truck)
@@ -3411,7 +3525,7 @@
     return st;
   }
   J.pumpBay = pumpBay;
-  const RIDE_WORD = { bus: 'bus', taxi: 'taxi', fire: 'fire engine', ambulance: 'ambulance', icecream: 'ice cream van', tow: 'tow truck' };
+  const RIDE_WORD = { bus: 'bus', taxi: 'taxi', fire: 'fire engine', ambulance: 'ambulance', icecream: 'ice cream van', tow: 'tow truck', monster: 'monster truck' };
   // Head for the pump (reason: 'low' = hungry, 'drive' = just out of the garage, 'quiet'). Never once time is up;
   // during a stop, a question or the pump-in, it waits (wantPump). True when it is on its way (or waiting to go).
   J.goPump = function (reason) {

@@ -436,7 +436,7 @@
           if (bays.some((t) => { const d = (t - sv) * dir; return d > 0 ? d < 5 : -d < 11; })) continue;   // (d > 0: ahead)
           const p = W.pointAt(e, sv), lx = p.dz * dir, lz = -p.dx * dir;
           const sp = placeOnKerb({ id: 'scene' + (++k), name: 'here', say: 'here', pic: null, from: e.a, to: e.b, t: sv / e.length, toward: [p.x + lx * 30, p.z + lz * 30] });
-          sp.kind = 'scene'; sp.tags = ['picnic', 'icecream', 'car']; sp.gen = true;
+          sp.kind = 'scene'; sp.tags = ['picnic', 'icecream', 'car', 'show']; sp.gen = true;
           sp.near = MINOR_PICS[minorPic(sp.pos.x, sp.pos.z, k)][1];        // what it's near, for the spoken lines
           GEN_SPOTS.push(sp);
         }
@@ -491,14 +491,14 @@
     for (let i = W.sceneSpots.length - 1; i >= 0; i--) {
       const sp = W.sceneSpots[i];
       if (blockedBay(sp) || nearYard(sp) || !zoneClear(sp, SCENE_ZONES.small)) { W.sceneSpots.splice(i, 1); continue; }
-      sp.tags = ['picnic', 'icecream', 'car'];
+      sp.tags = ['picnic', 'icecream', 'car', 'show'];             // ('show': the monster truck show, jobs.js)
       if (zoneClear(sp, SCENE_ZONES.fire) && zoneClear(sp, SCENE_ZONES.fireCam2)) sp.tags.push(zoneClear(sp, SCENE_ZONES.fireCam) ? 'fire' : 'fire2');
       if (zoneClear(sp, SCENE_ZONES.yard) && zoneClear(sp, SCENE_ZONES.yardCam2)) sp.tags.push(zoneClear(sp, SCENE_ZONES.yardCam) ? 'yard' : 'yard2');
     }
     // the stops can stage scenes too (their shelter hides from the scene camera like at any stop): the same tags
     for (const st of W.stops) {
       if (!zoneClear(st, SCENE_ZONES.small)) { st.tags = []; continue; }
-      st.tags = ['picnic', 'icecream', 'car'];
+      st.tags = ['picnic', 'icecream', 'car', 'show'];
       if (zoneClear(st, SCENE_ZONES.fire) && zoneClear(st, SCENE_ZONES.fireCam2)) st.tags.push(zoneClear(st, SCENE_ZONES.fireCam) ? 'fire' : 'fire2');
       if (zoneClear(st, SCENE_ZONES.yard) && zoneClear(st, SCENE_ZONES.yardCam2)) st.tags.push(zoneClear(st, SCENE_ZONES.yardCam) ? 'yard' : 'yard2');
     }

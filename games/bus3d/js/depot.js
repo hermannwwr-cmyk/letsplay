@@ -77,11 +77,15 @@
       return { id: String(id), name: String(nm) };
     }).filter((t) => t.id);
   }
-  // The other rides (fleet.js: taxi, ice cream van, tow truck, ambulance, fire engine) are bought once with coins; the
-  // three buses are free. Owned ones are saved in save.vehiclesOwned.
-  const VEH_PRICE = { taxi: 40, icecream: 60, tow: 80, ambulance: 100, fire: 120 };   // (doubled with the slower coins; any order)
+  // The other rides (fleet.js: taxi, ice cream van, tow truck, ambulance, fire engine, monster truck) are bought once
+  // with coins; the three buses are free. Owned ones are saved in save.vehiclesOwned. In Callum mode (BB.callum, a
+  // 3-year-old) the monster truck is his for free: it shows unlocked with no price and can be driven, but it is never
+  // written to vehiclesOwned, so the older child still saves up for it (and a saved monster truck not bought goes
+  // back to save.rideBefore outside Callum mode, core.js).
+  const VEH_PRICE = { taxi: 40, icecream: 60, tow: 80, ambulance: 100, fire: 120, monster: 150 };   // (doubled with the slower coins; any order)
+  const CALLUM_FREE = ['monster'];
   const BUS_KINDS = ['bendy', 'double', 'single'];
-  const ownsVeh = (id) => !VEH_PRICE[id] || S.vehiclesOwned.includes(id);
+  const ownsVeh = (id) => !VEH_PRICE[id] || S.vehiclesOwned.includes(id) || (!!BB.callum && CALLUM_FREE.includes(id));
   // a bus (route sign, number) or one of the other rides
   const isBusKind = (id) => BUS_KINDS.includes(id) || !!(BB.fleet && BB.fleet.KIND && BB.fleet.KIND[id] === 'bus');
   // the ride on show is a bus? (bus.js says B.kind once it is built)
@@ -620,7 +624,7 @@
   @keyframes bbd-buy { 50% { transform: scale(1.16); } }
   .bbd-tile.preview .bbd-price::before { content: ''; width: 18px; height: 18px; margin-right: 2px;
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' stroke='white' stroke-width='3.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat; }
-  /* My ride: four rides to a row (two rows hold all eight) with their pictures in true shape (the square canvas
+  /* My ride: five rides to a row (two rows hold all nine) with their pictures in true shape (the square canvas
      has an empty band above and below its 4 : 3 picture, cut away here), then the paint pots, then the bus number.
      The pots are all in ONE row when each can be at least 56 px wide (tablets, bigger phones), so the colours show
      without scrolling on a tablet; on a narrower panel they make two tidy rows (3 + 3, or 4 + 3 with "Classic":
@@ -630,9 +634,10 @@
   #ui { --rp: 92px; --pp: 48px; --ph: 88px; }
   .bbd-tiles.rides { width: 100%; column-gap: 10px; }
   .bbd-tiles.pots { width: 100%; gap: 16px 8px; margin-top: 4px; }
-  .bbd-tiles.rides .bbd-tile { width: calc((100% - 30px) / 4); }
+  .bbd-tiles.rides .bbd-tile { width: calc((100% - 40px) / 5); }
   .bbd-tiles.rides .bbd-tile canvas { width: var(--rp); height: var(--rp); max-width: 92%; margin: calc(var(--rp) * -.125) 0; object-fit: contain; }
-  .bbd-tiles.rides .bbd-tile .lb { font-size: calc(var(--tlb) - 1px); letter-spacing: -.2px; }
+  .bbd-tiles.rides .bbd-tile .lb { font-size: calc(var(--tlb) - 2px); letter-spacing: -.4px; white-space: nowrap; }
+  .bbd-tiles.rides .bbd-tile .lb.long { font-size: calc(var(--tlb) - 3.5px); letter-spacing: -.6px; }   /* ("Double-decker" still fits five to a row) */
   /* (the padlock and the price chip keep to their own tile, so neighbours' chips and padlocks never run together) */
   .bbd-tiles.rides .bbd-tile.locked::before { left: -4px; } .bbd-tiles.rides .bbd-price { right: -5px; }
   .bbd-tiles.rides .bbd-tile.preview .bbd-price { right: -6px; transform-origin: 100% 100%; }
@@ -820,8 +825,8 @@
   const shortOf = (pt) => (SHORT[pt.kind] && SHORT[pt.kind][pt.id]) || (XMAS_PART.test(pt.id) ? 'Christmas' : String(pt.name).split(/[\s-]/)[0]);
   const UPGRADE_WORD = { horn: 'Horn tune', sticker3: '3 stickers' };
   const PAINT_WORD = { green: 'Green', red: 'Red', blue: 'Blue', yellow: 'Yellow', purple: 'Purple', pink: 'Pink' };
-  const TYPE_WORD = { bendy: 'Bendy', double: 'Double-decker', single: 'Single-decker', taxi: 'Taxi', icecream: 'Ice cream', tow: 'Tow truck', ambulance: 'Ambulance', fire: 'Fire engine' };
-  const TYPE_SAY = { taxi: 'Taxi', icecream: 'Ice cream van', tow: 'Tow truck', ambulance: 'Ambulance', fire: 'Fire engine' };
+  const TYPE_WORD = { bendy: 'Bendy', double: 'Double-decker', single: 'Single-decker', taxi: 'Taxi', icecream: 'Ice cream', tow: 'Tow truck', ambulance: 'Ambulance', fire: 'Fire engine', monster: 'Monster' };
+  const TYPE_SAY = { taxi: 'Taxi', icecream: 'Ice cream van', tow: 'Tow truck', ambulance: 'Ambulance', fire: 'Fire engine', monster: 'Monster truck' };
 
   let fuelBtn = null, panel = null, awning = null, statusEl = null, tab = 'bus', shopTab = 'sticker', preview = null, goalEl = null, cashSpan = null, cashBox = null, bodyEl = null, tankEl = null;
   const coinCv = (px) => cv(BB.pic('coin', 64), `width:${px}px;height:${px}px`);
@@ -933,7 +938,7 @@
     const t = BB.el('button', 'bbd-tile' + (opts.on ? ' on' : '') + (opts.preview ? ' preview' : '') + (opts.wide ? ' wide' : '') + (opts.big ? ' big' : '') + (opts.plate ? ' plate' : '') + (opts.locked ? ' locked' : ''), parent);
     t.type = 'button';
     t.appendChild(cv(picCanvas));
-    if (opts.label) { BB.el('span', 'lb', t, opts.label); t.setAttribute('aria-label', opts.label); }
+    if (opts.label) { BB.el('span', 'lb' + (opts.label.length > 11 ? ' long' : ''), t, opts.label); t.setAttribute('aria-label', opts.label); }
     if (opts.price) { const pr = BB.el('span', 'bbd-price', t); pr.appendChild(coinCv(20)); BB.el('span', '', pr, String(opts.price)); }
     // the wish (the ride being saved up for): a little bar along the foot of the tile fills up with the coins
     if (opts.saved != null) { t.classList.add('wish'); if (opts.saved >= 1) t.classList.add('ready'); BB.el('i', '', BB.el('span', 'bbd-wishbar', t)).style.width = Math.round(100 * Math.max(0, Math.min(1, opts.saved))) + '%'; }
@@ -1071,6 +1076,8 @@
             if (own) {
               if (preview) setPreview(null);
               if (curType() === t.id) { BB.say(name + '!'); renderBody(); return; }
+              // (a ride that is Callum's for free: remember the ride before it, for when the older child plays)
+              if (VEH_PRICE[t.id] && !S.vehiclesOwned.includes(t.id)) { const was = curType(); if (!VEH_PRICE[was] || S.vehiclesOwned.includes(was)) S.rideBefore = was; }
               S.busType = t.id; BB.saveNow(); applyType(); BB.sfx.whoosh(); D.hop(); BB.say(name + '!');
               BB.later(400, () => renderBody());
               return;
