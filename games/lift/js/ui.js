@@ -285,9 +285,24 @@
       homeEl.style.setProperty('--tf', LL.clamp(Math.min(w * 0.11, h * 0.12), 40, 100) + 'px');
       homeEl.style.setProperty('--pb', (L.small ? 72 : 92) + 'px');
     }
+    placeTitle();
     if (card) { tuck(); placeCard(card); G.cardResized(); }         // (the screen was turned with a question on)
     if (shopEl) layoutShop();
   };
+  // The title sits in the middle. Where the coins and the clock are in its way: upright it goes on its own row under
+  // them, sideways it moves right (and shrinks if it must). Narrow screens always give it its own row (CSS).
+  let titleEl = null, homeLeft = null, homeRight = null, titleRow = false;
+  function placeTitle() {
+    if (!titleEl) return;
+    titleEl.style.left = titleEl.style.top = titleEl.style.fontSize = ''; titleRow = false;
+    if (L.narrow || !homeLeft.offsetWidth) return;
+    const x0 = homeLeft.getBoundingClientRect().right + 14, x1 = homeRight.getBoundingClientRect().left - 14;
+    let tw = titleEl.offsetWidth;
+    if (L.w / 2 - tw / 2 >= x0 && L.w / 2 + tw / 2 <= x1) return;
+    if (L.h > L.w) { titleRow = true; titleEl.style.top = (L.s.t + L.bh + 30) + 'px'; return; }
+    if (tw > x1 - x0) { titleEl.style.fontSize = Math.floor(parseFloat(getComputedStyle(titleEl).fontSize) * (x1 - x0) / tw) + 'px'; tw = titleEl.offsetWidth; }
+    titleEl.style.left = LL.clamp(L.w / 2, x0 + tw / 2, Math.max(x0 + tw / 2, x1 - tw / 2)) + 'px';
+  }
   U.cardClass = () => (L.tall ? 'tall' : L.short ? 'short' : '');
   // the question card: sizes for the screen, and where it sits
   let card = null, cardTop = 0;
@@ -330,7 +345,7 @@
     if (card) y1 = cardTop - 6;
     return setBox(L.s.l, L.top, x1, Math.max(L.top + 60, y1));
   };
-  function homeTitleBottom() { return L.s.t + (L.narrow ? L.bh + 50 : 0) + LL.clamp(Math.min(L.w * 0.11, L.h * 0.12), 40, 100) * 1.25 + 10; }
+  function homeTitleBottom() { return L.s.t + (L.narrow ? L.bh + 50 : titleRow ? L.bh + 24 : 0) + LL.clamp(Math.min(L.w * 0.11, L.h * 0.12), 40, 100) * 1.25 + 10; }
 
   // ---------- init ----------
   let mode = 'home';
@@ -367,13 +382,14 @@
     LL.on('lift:arrived', (d) => { dispNum.textContent = d.floor; dispUp.classList.remove('on'); dispDn.classList.remove('on'); });
     // the home screen
     homeEl = LL.el('div', 'llu-home', U.root);
-    const title = LL.el('div', 'llu-title', homeEl);
+    const title = titleEl = LL.el('div', 'llu-title', homeEl);
     const TC = ['#ff6b5c', '#f5a623', '#5cb85c', '#4fa3e0', '#8e62c8', '#ff8fab'];
     'Little Lift'.split('').forEach((ch, i) => {
       const s = LL.el('span', ch === ' ' ? 'sp' : '', title, ch === ' ' ? '' : ch);
       const c = TC[i % TC.length]; s.style.setProperty('--c', c); s.style.setProperty('--cd', LL.dark(c, 0.3)); s.style.animationDelay = (i * 0.12) + 's';
     });
     const homeTop = LL.el('div', 'llu-top', homeEl), hl = LL.el('div', 'llu-grp', homeTop), hr = LL.el('div', 'llu-grp', homeTop);
+    homeLeft = hl; homeRight = hr;
     if (LL.HUB) {
       exitBtn = LL.el('button', 'llu-exit', hl, GAMES_SVG + '<span class="tag">Home</span>');
       exitBtn.setAttribute('aria-label', 'All games');
@@ -493,6 +509,7 @@
   U.showHome = function () {
     mode = 'home';
     homeEl.classList.remove('off'); hud.classList.add('off'); panelEl.classList.add('off');
+    placeTitle();
     W.view = 'home';
     syncShopTile();
   };
@@ -621,12 +638,14 @@
     const H = LL.hub, on = LL.HUB && H.limit > 0 && H.left != null, key = on ? H.left : 'off';
     if (key === clockKey && !force) return;
     clockKey = key;
+    const was = clocks.length > 0 && !clocks[0].classList.contains('hidden');
     for (const c of clocks) {
       c.classList.toggle('hidden', !on);
       if (!on) continue;
       c.classList.toggle('late', H.left <= 60);
       c.lastChild.textContent = `${Math.floor(H.left / 60)}:${String(H.left % 60).padStart(2, '0')}`;
     }
+    if (was !== on) placeTitle();            // (the clock came or went)
   }
   if (LL.HUB) LL.on('hub:time', () => syncClock());
 
