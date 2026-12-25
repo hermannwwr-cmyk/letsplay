@@ -170,14 +170,16 @@
   'use strict';
 
   // =====================================================================
-  //  The hub: one storybook world with three places to tap, one for each game.
+  //  The hub: one storybook world with four places to tap, one for each game.
   //  Logical units are CSS pixels; the canvas is drawn at devicePixelRatio.
   // =====================================================================
   const canvas = document.getElementById('hub');
   let ctx = canvas.getContext('2d');
   let W = 1024, H = 768, DPR = 1;
   const SAFE = { t: 0, r: 0, b: 0, l: 0 };
-  if (document.fonts && document.fonts.load) { document.fonts.load('600 20px Fredoka'); document.fonts.load('700 20px Fredoka'); }
+  // painted lettering is only kept (still(), below) once the built-in font is ready, so it never sticks in the fallback one
+  let fontReady = !(document.fonts && document.fonts.load);
+  if (!fontReady) Promise.all(['600', '700'].map(w => document.fonts.load(w + ' 20px Fredoka'))).catch(() => { /* fallback font */ }).then(() => { fontReady = true; });
 
   const GAMES = {
     bus:     { key: 'bus',     url: 'games/bus3d/index.html',   name: 'Little Bus Captain',  say: 'Little Bus Captain!',  color: '#4fae3e' },
@@ -948,7 +950,7 @@
     if (key === myBusKey) return false;
     myBusKey = key; myBus = { type, no };
     BUS_G = col; BUS_GD = col === '#5dbb46' ? '#3f8f30' : dark(col, 0.28); BUS_GL = col === '#5dbb46' ? '#9ad97a' : light(col, 0.4);
-    if (typeof layerCache === 'object') for (const k in layerCache) if (/^busWin/.test(k)) delete layerCache[k];
+    if (typeof layerCache === 'object') for (const k in layerCache) if (/^(busWin|artBus)/.test(k)) delete layerCache[k];
     if (typeof GAME_CONFETTI === 'object') GAME_CONFETTI.bus = [BUS_G, BUS_GL, '#ffd23f', '#ffffff', BUS_GD];
     return true;
   }
@@ -1155,7 +1157,7 @@
   }
 
   // =====================================================================
-  //  Layout: where the three places sit for this screen shape
+  //  Layout: where the four places sit for this screen shape
   // =====================================================================
   let L = null;
   const VW = 370, V_TOP = 250, V_BOT = 78;
@@ -1200,15 +1202,24 @@
       const sum = order.reduce((s, key) => s + TOPS[key] + V_BOT, 0);
       const availH = H - SAFE.b - startY - 20;
       const kW = (usableW * 0.98) / (VW + 30);
-      let ov = 42, k = Math.min(kW, availH / (sum - (n - 1) * ov));
-      if ((usableW - (VW + 30) * k) / 2 > 90) { ov = 70; k = Math.min(kW * 0.82, availH / (sum - (n - 1) * ov)); }
-      const spare = Math.max(0, availH - (sum - (n - 1) * ov) * k) / n;
-      const A = Math.max(0, (usableW - (VW + 30) * k) / 2) * 0.88;
+      // ov: how far each place may reach up beside the one above it
+      let ov = [42, 42, 42], k = 0, A = 0;
+      const fit = (o, kMax) => {
+        ov = o; k = Math.min(kMax, availH / (sum - ov[0] - ov[1] - ov[2]));
+        A = Math.max(0, (usableW - (VW + 30) * k) / 2) * 0.88;
+      };
+      fit(ov, kW);
+      if ((usableW - (VW + 30) * k) / 2 > 90) fit([70, 70, 70], kW * 0.82);
+      // tall phones: too little room sideways, so the bus's name would cover the lift's roof and the lift's
+      // name Grizzly's ear: a touch smaller, with the gaps where the names need them
+      if (2 * A < 292 * k) fit([26, -10, 46], kW);
+      if (2 * A < 190 * k) fit([26, -10, 16], kW);     // (narrower still: a slim iPad window)
+      const spare = Math.max(0, availH - (sum - ov[0] - ov[1] - ov[2]) * k) / n;
       let y = startY + spare * 0.5;
       order.forEach((key, i) => {
         y += TOPS[key] * k;
         L.places[key] = { key, x: SAFE.l + usableW / 2 + (i % 2 ? -A : A), y, k, row: i };
-        y += (V_BOT - ov) * k + spare;
+        y += (V_BOT - (ov[i] || 0)) * k + spare;
       });
       L.drawOrder = order;
       L.title = { x: W / 2, y: titleY, size };
@@ -1237,6 +1248,7 @@
     }
     for (const key of ORDER) {
       const p = L.places[key];
+      p.x = Math.round(p.x * DPR) / DPR; p.y = Math.round(p.y * DPR) / DPR;   // whole device pixels: the painted art stays crisp
       p.box = { x: p.x - 190 * p.k, y: p.y - TOPS[key] * p.k, w: 380 * p.k, h: (TOPS[key] + V_BOT) * p.k };
     }
     // lit windows in the little town, for the evening
@@ -1246,7 +1258,8 @@
       for (let wy = bl.base - bl.bh + 13 * k, r = 0; wy < bl.base; wy += 10 * k, r++) {
         for (let wx = bl.x + 5 * k, c = 0; wx < bl.x + bl.bw - 6 * k; wx += 8 * k, c++) {
           const hidden = ORDER.some(key => { const bx = L.places[key].box; return wx > bx.x && wx < bx.x + bx.w && wy > bx.y && wy < bx.y + bx.h; });
-          L.townWin.push({ x: wx, y: wy, w: 4 * k, h: 4.5 * k, band: 0, on: !hidden && hash(j * 97 + r * 13 + c * 7) < 0.42 });
+          const under = wy + 4.5 * k > ridgeY(town, wx + 2 * k, 0) - 2 * k;    // behind the hill in front
+          L.townWin.push({ x: wx, y: wy, w: 4 * k, h: 4.5 * k, band: 0, on: !hidden && !under && hash(j * 97 + r * 13 + c * 7) < 0.42 });
         }
       }
     });
@@ -1380,6 +1393,8 @@
     try {
       if (b.kind === 'far') paintTown(b, i, -MARGIN, W + MARGIN);
       paintBand(b, i, -MARGIN, W + MARGIN, bottom + 2);
+      // the path lies on the meadow (upright: on each hill in turn), and moves with it
+      if (L.land ? !next : b.row !== undefined) drawPath(L.land ? null : b.y - b.amp - 4);
     } finally { ctx = main; }
     const out = { canvas: layer, top, h, w };
     layerCache['b' + i] = out;
@@ -1507,7 +1522,7 @@
     const morning = clamp01(1 - phase / 0.22);
     const g = ctx.createLinearGradient(0, 0, 0, L.horizon + 40);
     g.addColorStop(0, skyTop); g.addColorStop(1, skyBottom);
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, Math.min(H, L.bands[0].y + L.bands[0].amp + 4));   // (the hills cover the rest)
     // a warm glow along the horizon: pink at dawn, gold in the evening, rose at dusk
     const glow = (r, gr, b, a) => {
       if (a <= 0.01) return;
@@ -1585,7 +1600,7 @@
   }
 
   // =====================================================================
-  //  The three places. Each is drawn in its own local box on a round paper "stage".
+  //  The four places. Each is drawn in its own local box on a round paper "stage".
   // =====================================================================
   const placeAnim = {};
   ORDER.forEach(k => { placeAnim[k] = { sq: 0, sqV: 0, press: 0, party: 0 }; });
@@ -1689,8 +1704,8 @@
       particles.push({ place: key, x: m.x, y: m.y - 80, vx: 0, vy: -50, life: 1.3, max: 1.3, kind: 'heart', size: 10 });
     } else if (key === 'lift') {
       // the lift whizzes up to the top floor and dings
-      lift.from = lift.y; lift.to = LIFT_FLOORS - 1; lift.t = 0; lift.dur = 0.5 + 0.12 * Math.abs(lift.to - lift.y); lift.moving = true; lift.fast = true; lift.door = 0;
-      if (lift.to === lift.y) lift.to = 0;
+      lift.from = lift.y; lift.to = lift.y > LIFT_FLOORS - 1.5 ? 0 : LIFT_FLOORS - 1;   // (already up there: down it goes)
+      lift.t = 0; lift.dur = 0.5 + 0.12 * Math.abs(lift.to - lift.y); lift.moving = true; lift.fast = true; lift.door = 0;
       notes(60, -232);
     } else {
       if (train.x === 0) train.actDoor = 1.6;
@@ -1707,6 +1722,24 @@
   const busHop = () => placeAnim.bus.party > 0 ? Math.abs(Math.sin(placeAnim.bus.party * 9)) * 6 : 0;
   const busBob = asleep => bus.v > 5 ? Math.sin(time * 15) * 1.1 : (asleep ? 0 : Math.sin(time * 3) * 0.4);
 
+  // The still parts of a picture (stages, buildings, trees, names) are painted once into an offscreen canvas at
+  // exactly the size they are shown, then drawn as one image. artSc: device pixels per unit, set while a place is
+  // drawn on the launcher; 0 (the loading scene, at another size) paints directly.
+  let artSc = 0;
+  function still(name, x0, y0, w, h, paint) {
+    if (!artSc) { paint(); return; }
+    let hit = layerCache[name];
+    if (!hit || hit.sc !== artSc) {
+      const X = Math.floor(x0 * artSc), Y = Math.floor(y0 * artSc), c = document.createElement('canvas');   // whole pixels, so it stays crisp
+      c.width = Math.max(1, Math.ceil((x0 + w) * artSc) - X); c.height = Math.max(1, Math.ceil((y0 + h) * artSc) - Y);
+      const main = ctx; ctx = c.getContext('2d');
+      ctx.setTransform(artSc, 0, 0, artSc, -X, -Y);
+      try { paint(); } finally { ctx = main; }
+      if (hit) { hit.canvas.width = 0; hit.canvas.height = 0; }
+      hit = layerCache[name] = { canvas: c, sc: artSc, x: X / artSc, y: Y / artSc, w: c.width / artSc, h: c.height / artSc };
+    }
+    ctx.drawImage(hit.canvas, hit.x, hit.y, hit.w, hit.h);
+  }
   // The round paper stage every place stands on.
   function drawStage(topColor, faceColor) {
     ellipse(0, 50, 205, 26, 'rgba(40,24,48,.16)');
@@ -1730,9 +1763,12 @@
   function drawGlow(on, color) {
     const pulse = 0.75 + Math.sin(time * 3) * 0.25;
     const a = (on ? 0.62 : 0.34) * pulse;
-    const g = ctx.createRadialGradient(0, -90, 20, 0, -90, 250);
-    g.addColorStop(0, `rgba(255,250,215,${a})`); g.addColorStop(0.55, `rgba(255,244,190,${a * 0.45})`); g.addColorStop(1, 'rgba(255,244,190,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, -90, 250, 220, 0, 0, Math.PI * 2); ctx.fill();
+    const sp = glowSprite('halo', -252, -312, 504, 444, 0.5, c => {        // soft, so a small picture is plenty
+      const g = c.createRadialGradient(0, -90, 20, 0, -90, 250);
+      g.addColorStop(0, 'rgba(255,250,215,1)'); g.addColorStop(0.55, 'rgba(255,244,190,.45)'); g.addColorStop(1, 'rgba(255,244,190,0)');
+      c.fillStyle = g; c.beginPath(); c.ellipse(0, -90, 250, 220, 0, 0, Math.PI * 2); c.fill();
+    });
+    blitSprite(sp, 0, 0, a);
     // twinkles circling the place
     for (let i = 0; i < 6; i++) {
       const ang = time * 0.6 + i / 6 * Math.PI * 2, tw = (Math.sin(time * 4 + i * 2) + 1) / 2;
@@ -1740,52 +1776,69 @@
     }
   }
   // A long name (Little Bus Captain) gets smaller letters so its ribbon stays the size of the others.
+  const nameFits = {};
   function nameFit(name) {
+    if (nameFits[name]) return nameFits[name];
     ctx.font = `700 34px ${FONT}`;
-    const tw = ctx.measureText(name).width, fs = Math.min(34, 34 * 250 / tw);
-    return { fs, w: Math.max(196, tw * fs / 34 + 70) };
+    const tw = ctx.measureText(name).width, fs = Math.min(34, 34 * 250 / tw), fit = { fs, w: Math.max(196, tw * fs / 34 + 70) };
+    if (fontReady) nameFits[name] = fit;
+    return fit;
   }
   function drawNameSign(key, y, asleep) {
     const g = GAMES[key];
     const { fs, w } = nameFit(g.name);
-    const bob = asleep ? 0 : Math.sin(time * 2 + ORDER.indexOf(key)) * 2;
+    const bob = asleep ? 0 : Math.sin(time * 2 + ORDER.indexOf(key)) * 2, n = asleep ? 0 : starCache[key] || 0;
+    const paint = () => {
+      ribbon(0, 0, w, 50, g.color);
+      text(g.name, 0, 1, fs, '#fff', asleep ? null : dark(g.color, 0.42), 'center', 700);
+      if (n > 0) {
+        const sx = w / 2 + 10, sy = -34;
+        panel(sx - 34, sy - 17, 68, 34, 17, P.cream, { depth: 3, rim: 2.5 });
+        drawStar(sx - 14, sy, 10, P.honey);
+        text(String(n), sx + 12, sy + 1, 20, INK, null, 'center', 700);
+      }
+    };
+    ctx.save(); ctx.translate(0, y + bob);
     if (asleep) ctx.globalAlpha = 0.6;
-    ribbon(0, y + bob, w, 50, g.color);
-    text(g.name, 0, y + bob + 1, fs, '#fff', asleep ? null : dark(g.color, 0.42), 'center', 700);
-    ctx.globalAlpha = 1;
-    const n = starCache[key] || 0;
-    if (n > 0 && !asleep) {
-      const sx = w / 2 + 10, sy = y + bob - 34;
-      panel(sx - 34, sy - 17, 68, 34, 17, P.cream, { depth: 3, rim: 2.5 });
-      drawStar(sx - 14, sy, 10, P.honey);
-      text(String(n), sx + 12, sy + 1, 20, INK, null, 'center', 700);
-    }
+    if (fontReady) {
+      const old = nameSigns[key], name = 'sign' + key + (asleep ? 'Z' : '') + n;
+      if (old && old !== name && layerCache[old]) { layerCache[old].canvas.width = 0; delete layerCache[old]; }   // a new star count, or bedtime
+      nameSigns[key] = name;
+      still(name, -w / 2 - 50, -56, w + 100, 100, paint);
+    } else paint();
+    ctx.restore();
   }
+  const nameSigns = {};
 
   function drawBusPlace(asleep, lit, on) {
-    const topP = drawStage('#86d46a', '#c58a55');
-    ctx.save(); ctx.clip(topP);
-    ctx.fillStyle = '#e9dcc4'; ctx.fillRect(-200, -22, 400, 7);
-    ctx.fillStyle = '#8c8496'; ctx.fillRect(-200, -15, 400, 34);
-    ctx.fillStyle = '#7a7385'; ctx.fillRect(-200, 13, 400, 6);
-    ctx.fillStyle = '#f6efd9';
-    const off = ((bus.dist % 40) + 40) % 40;
-    for (let x = -240 + off; x < 220; x += 40) ctx.fill(rr(x, 1, 22, 3.5, 1.5));
-    ctx.restore();
-    // bus stop pole and sign, behind the bus
-    ctx.fillStyle = '#9aa0ad'; ctx.fill(rr(-104, -150, 5, 134, 2));
     const sy = -158;
-    solid(ell(-101.5, sy, 17, 17), '#ffffff', { depth: 3, rim: 3, rimColor: BUS_GD });
-    ctx.fillStyle = BUS_G; ctx.fill(rr(-111, sy - 6, 19, 10, 3));
-    ctx.fillStyle = '#bfe6f7'; ctx.fillRect(-108, sy - 4, 5, 4); ctx.fillRect(-101, sy - 4, 5, 4);
-    circle(-107, sy + 5, 2.4, '#3b3646'); circle(-96, sy + 5, 2.4, '#3b3646');
-    solid(rr(-99, -132, 26, 30, 4), '#fff6e0', { depth: 2, rim: 2, rimColor: '#c9b48a' });
-    ctx.fillStyle = 'rgba(80,70,90,.3)'; for (let i = 0; i < 4; i++) ctx.fillRect(-95, -126 + i * 6, 18, 2.2);
-    // a street lamp at the back (it glows at night) and a tree
-    ctx.fillStyle = '#6a6375'; ctx.fill(rr(-153, -132, 6, 118, 3));
-    solid(rr(-163, -146, 26, 11, 5), '#7a7287', { depth: 0, rim: 1.6 });
+    still('artBus', -208, -80, 416, 160, () => {
+      const topP = drawStage('#86d46a', '#c58a55');
+      ctx.save(); ctx.clip(topP);
+      ctx.fillStyle = '#e9dcc4'; ctx.fillRect(-200, -22, 400, 7);
+      ctx.fillStyle = '#8c8496'; ctx.fillRect(-200, -15, 400, 34);
+      ctx.fillStyle = '#7a7385'; ctx.fillRect(-200, 13, 400, 6);
+      ctx.restore();
+      drawRoundTree(158, -14, 0.62, '#58b96a');
+    });
+    still('artBusStop' + BUS_GD, -166, -184, 98, 176, () => {
+      // bus stop pole and sign, behind the bus
+      ctx.fillStyle = '#9aa0ad'; ctx.fill(rr(-104, -150, 5, 134, 2));
+      solid(ell(-101.5, sy, 17, 17), '#ffffff', { depth: 3, rim: 3, rimColor: BUS_GD });
+      ctx.fillStyle = BUS_G; ctx.fill(rr(-111, sy - 6, 19, 10, 3));
+      ctx.fillStyle = '#bfe6f7'; ctx.fillRect(-108, sy - 4, 5, 4); ctx.fillRect(-101, sy - 4, 5, 4);
+      circle(-107, sy + 5, 2.4, '#3b3646'); circle(-96, sy + 5, 2.4, '#3b3646');
+      solid(rr(-99, -132, 26, 30, 4), '#fff6e0', { depth: 2, rim: 2, rimColor: '#c9b48a' });
+      ctx.fillStyle = 'rgba(80,70,90,.3)'; for (let i = 0; i < 4; i++) ctx.fillRect(-95, -126 + i * 6, 18, 2.2);
+      // a street lamp at the back (it glows at night)
+      ctx.fillStyle = '#6a6375'; ctx.fill(rr(-153, -132, 6, 118, 3));
+      solid(rr(-163, -146, 26, 11, 5), '#7a7287', { depth: 0, rim: 1.6 });
+    });
+    // the white dashes roll by on the road
+    ctx.save(); ctx.clip(ell(0, 0, 192, 34)); ctx.fillStyle = '#f6efd9'; ctx.beginPath();
+    for (let x = -240 + ((bus.dist % 40) + 40) % 40; x < 220; x += 40) ctx.rect(x, 1, 22, 3.5);
+    ctx.fill(); ctx.restore();
     circle(-150, -130, 6, lit > 0.05 ? '#fff3c4' : '#f3ecd8');
-    drawRoundTree(158, -14, 0.62, '#58b96a');
     if (xmasNow) {
       // twinkling lights on the tree (a few dots) and a wreath with a red bow on the stop sign
       const cols = ['#ff5a4e', '#ffd23f', '#5fb8ff', '#fff3c4', '#ff8fd0'];
@@ -1809,12 +1862,14 @@
   }
 
   function drawGrizzlyPlace(asleep, lit, on) {
-    drawStage('#8fd96f', '#c58a55');
-    solid(ell(-150, -30, 34, 26), '#4fae5e', { depth: 6, rim: 0 });
-    solid(ell(-120, -26, 26, 20), '#58b96a', { depth: 5, rim: 0 });
-    circle(-140, -40, 4, P.rose); circle(-124, -32, 4, '#fff'); circle(-156, -26, 4, P.honeyLight);
-    solid(ell(154, -26, 30, 24), '#4fae5e', { depth: 6, rim: 0 });
-    circle(160, -36, 4, '#fff'); circle(146, -24, 4, P.rose);
+    still('artGrizzly', -208, -60, 416, 140, () => {
+      drawStage('#8fd96f', '#c58a55');
+      solid(ell(-150, -30, 34, 26), '#4fae5e', { depth: 6, rim: 0 });
+      solid(ell(-120, -26, 26, 20), '#58b96a', { depth: 5, rim: 0 });
+      circle(-140, -40, 4, P.rose); circle(-124, -32, 4, '#fff'); circle(-156, -26, 4, P.honeyLight);
+      solid(ell(154, -26, 30, 24), '#4fae5e', { depth: 6, rim: 0 });
+      circle(160, -36, 4, '#fff'); circle(146, -24, 4, P.rose);
+    });
     for (let i = 0; i < 6; i++) drawFlower(-170 + i * 66 + hash(i + 2) * 16, -6 + hash(i + 9) * 8, 0.75, [P.rose, P.honeyLight, '#fff', '#c9a3ff'][(i + 1) % 4], i + 3);
     drawHoneyPot(-38, 30, 0.95);
     const a = placeAnim.grizzly, party = a.party > 0;
@@ -1835,28 +1890,30 @@
   }
 
   function drawMrtPlace(asleep, lit, on) {
-    // a green hill behind the viaduct, so the cream train stands out against it
-    const hill = new Path2D();
-    hill.moveTo(-200, 12); hill.bezierCurveTo(-190, -150, -110, -212, 0, -214); hill.bezierCurveTo(110, -212, 190, -150, 200, 12); hill.closePath();
-    ctx.fillStyle = '#5fb36a'; ctx.fill(hill);
-    ctx.save(); ctx.clip(hill);
-    ctx.fillStyle = '#6cc276'; ctx.beginPath(); ctx.ellipse(-50, -170, 150, 50, -0.15, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-    ctx.strokeStyle = '#7fcf86'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-196, -40); ctx.bezierCurveTo(-180, -160, -100, -208, 0, -210); ctx.bezierCurveTo(100, -208, 180, -160, 196, -40); ctx.stroke();
-    drawFir(-120, -150, 0.42, '#3f9f72', '#2f8a62'); drawFir(130, -140, 0.38, '#3f9f72', '#2f8a62');
-    drawStage('#86d46a', '#c58a55');
-    ctx.save(); ctx.clip(ell(0, 0, 192, 34));
-    ctx.fillStyle = '#e9dcc4'; ctx.beginPath(); ctx.ellipse(0, 6, 210, 12, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
     const deck = -122;
-    [-98, 98].forEach(px => {
-      solid(rr(px - 12, deck + 14, 24, -deck - 14 + 6, 4), '#e8dcc8', { depth: 5, rim: 2, rimColor: '#c7b596' });
-      solid(rr(px - 22, deck + 12, 44, 12, 4), '#f0e6d4', { depth: 3, rim: 2, rimColor: '#c7b596' });
-      solid(ell(px, -2, 22, 7), '#58b96a', { depth: 0, rim: 0 });
+    // a green hill behind the viaduct, so the cream train stands out against it
+    still('artMrt', -208, -232, 416, 312, () => {
+      const hill = new Path2D();
+      hill.moveTo(-200, 12); hill.bezierCurveTo(-190, -150, -110, -212, 0, -214); hill.bezierCurveTo(110, -212, 190, -150, 200, 12); hill.closePath();
+      ctx.fillStyle = '#5fb36a'; ctx.fill(hill);
+      ctx.save(); ctx.clip(hill);
+      ctx.fillStyle = '#6cc276'; ctx.beginPath(); ctx.ellipse(-50, -170, 150, 50, -0.15, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = '#7fcf86'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-196, -40); ctx.bezierCurveTo(-180, -160, -100, -208, 0, -210); ctx.bezierCurveTo(100, -208, 180, -160, 196, -40); ctx.stroke();
+      drawFir(-120, -150, 0.42, '#3f9f72', '#2f8a62'); drawFir(130, -140, 0.38, '#3f9f72', '#2f8a62');
+      drawStage('#86d46a', '#c58a55');
+      ctx.save(); ctx.clip(ell(0, 0, 192, 34));
+      ctx.fillStyle = '#e9dcc4'; ctx.beginPath(); ctx.ellipse(0, 6, 210, 12, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      [-98, 98].forEach(px => {
+        solid(rr(px - 12, deck + 14, 24, -deck - 14 + 6, 4), '#e8dcc8', { depth: 5, rim: 2, rimColor: '#c7b596' });
+        solid(rr(px - 22, deck + 12, 44, 12, 4), '#f0e6d4', { depth: 3, rim: 2, rimColor: '#c7b596' });
+        solid(ell(px, -2, 22, 7), '#58b96a', { depth: 0, rim: 0 });
+      });
+      ctx.fillStyle = '#8f8a9e'; ctx.fillRect(-64, -212, 5, 92); ctx.fillRect(59, -212, 5, 92);
+      solid(rr(-188, deck, 376, 16, 4), '#f3e9d6', { depth: 4, rim: 2, rimColor: '#c7b596' });
+      ctx.fillStyle = '#ddcdb2'; ctx.fillRect(-186, deck + 11, 372, 3);
     });
-    ctx.fillStyle = '#8f8a9e'; ctx.fillRect(-64, -212, 5, 92); ctx.fillRect(59, -212, 5, 92);
-    solid(rr(-188, deck, 376, 16, 4), '#f3e9d6', { depth: 4, rim: 2, rimColor: '#c7b596' });
-    ctx.fillStyle = '#ddcdb2'; ctx.fillRect(-186, deck + 11, 372, 3);
     ctx.save();
     ctx.beginPath(); ctx.rect(-190, -260, 380, 300); ctx.clip();
     if (train.x < 900) {
@@ -1868,12 +1925,13 @@
     }
     ctx.restore();
     solid(rr(-188, deck - 4, 376, 6, 2), '#fbf4e6', { depth: 0, rim: 1.6, rimColor: '#c7b596' });
-    const roofP = new Path2D();
-    roofP.moveTo(-84, -206); roofP.quadraticCurveTo(0, -238, 84, -206); roofP.lineTo(84, -198); roofP.quadraticCurveTo(0, -226, -84, -198); roofP.closePath();
-    solid(roofP, '#e0473a', { depth: 3, rim: 2 });
-    drawRoundTree(-176, 10, 1.2, '#4fae5e');
-    drawRoundTree(178, 10, 1.25, '#58b96a');
-    drawRoundTree(-146, 22, 0.7, '#62c06c');
+    still('artMrtRoof', -88, -232, 176, 38, () => {
+      const roofP = new Path2D();
+      roofP.moveTo(-84, -206); roofP.quadraticCurveTo(0, -238, 84, -206); roofP.lineTo(84, -198); roofP.quadraticCurveTo(0, -226, -84, -198); roofP.closePath();
+      solid(roofP, '#e0473a', { depth: 3, rim: 2 });
+    });
+    still('artMrtTreeL', -222, -112, 106, 146, () => { drawRoundTree(-176, 10, 1.2, '#4fae5e'); drawRoundTree(-146, 22, 0.7, '#62c06c'); });
+    still('artMrtTreeR', 130, -116, 96, 136, () => { drawRoundTree(178, 10, 1.25, '#58b96a'); });
     for (let i = 0; i < 4; i++) drawFlower(-90 + i * 60 + hash(i + 40) * 14, 30 + hash(i + 44) * 6, 0.85, [P.rose, '#fff', P.honeyLight, '#c9a3ff'][i], i + 20);
   }
 
@@ -1881,50 +1939,54 @@
   // and dings, a neighbour waits outside with the floor they want, a cat naps on a balcony.
   const LIFT_WALLS = ['#ffe0d6', '#e4f3dc', '#ebe2f7', '#dcf0fa', '#fff3c4', '#ffe2ec'];
   function drawLiftPlace(asleep, lit, on) {
-    drawStage('#8fd96f', '#c58a55');
-    ctx.save(); ctx.clip(ell(0, 0, 192, 34));
-    ctx.fillStyle = '#eadfca'; ctx.beginPath(); ctx.ellipse(-10, 8, 140, 14, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-    drawRoundTree(-160, 14, 0.85, '#4fae5e');
-    drawRoundTree(158, 8, 0.7, '#62c06c');
-    const base = -6, top = base - LIFT_FLOORS * LIFT_FH;
-    // the block: a paper card with a rim, one pastel band per floor, windows and little balconies
-    solid(rr(-92, top - 6, 138, LIFT_FLOORS * LIFT_FH + 8, 7), '#f6e3c6', { depth: 6, rim: 2.5 });
-    for (let i = 0; i < LIFT_FLOORS; i++) {
-      const y = base - (i + 1) * LIFT_FH;
-      ctx.fillStyle = LIFT_WALLS[i]; ctx.fill(rr(-86, y + 2, 126, LIFT_FH - 5, 4));
-      ctx.fillStyle = '#d9b98a'; ctx.fillRect(-90, y + LIFT_FH - 3, 134, 3);
-      if (i === 0) {
-        solid(rr(-30, y + 7, 18, LIFT_FH - 10, [6, 6, 0, 0]), '#ff8f6b', { depth: 2, rim: 1.6 });
-        solid(rr(-38, y + 4, 34, 5, 2), P.coral, { depth: 0, rim: 1.4 });
-        for (let k = 0; k < 3; k++) ctx.fillRect(-78 + k * 12, y + 12, 8, 6);
-        ctx.fillStyle = '#9fd3e8'; ctx.fill(rr(6, y + 8, 24, 15, 3));
-      } else {
-        [-76, -42, 6].forEach((wx, j) => {
-          ctx.fillStyle = dark(LIFT_WALLS[i], 0.18); ctx.fill(rr(wx - 1, y + 6, 26, 18, 3));
-          ctx.fillStyle = '#a9d4ea'; ctx.fill(rr(wx + 1, y + 8, 22, 14, 2));
-          ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(wx + 3, y + 10, 4, 10);
-        });
-        if (i % 2) { ctx.fillStyle = '#ffffff'; ctx.fillRect(-80, y + 20, 34, 2.5); ctx.fillRect(-80, y + 20, 2.5, 8); ctx.fillRect(-48.5, y + 20, 2.5, 8); circle(-72, y + 18, 3.2, P.rose); circle(-64, y + 18, 3.2, P.honeyLight); }
+    const base = -6, top = base - LIFT_FLOORS * LIFT_FH, cy = base - 3 * LIFT_FH + 18;
+    still('artLift', -208, -80, 416, 160, () => {
+      drawStage('#8fd96f', '#c58a55');
+      ctx.save(); ctx.clip(ell(0, 0, 192, 34));
+      ctx.fillStyle = '#eadfca'; ctx.beginPath(); ctx.ellipse(-10, 8, 140, 14, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      drawRoundTree(-160, 14, 0.85, '#4fae5e');
+      drawRoundTree(158, 8, 0.7, '#62c06c');
+    });
+    still('artFlats', -100, -252, 194, 262, () => {
+      // the block: a paper card with a rim, one pastel band per floor, windows and little balconies
+      solid(rr(-92, top - 6, 138, LIFT_FLOORS * LIFT_FH + 8, 7), '#f6e3c6', { depth: 6, rim: 2.5 });
+      for (let i = 0; i < LIFT_FLOORS; i++) {
+        const y = base - (i + 1) * LIFT_FH;
+        ctx.fillStyle = LIFT_WALLS[i]; ctx.fill(rr(-86, y + 2, 126, LIFT_FH - 5, 4));
+        ctx.fillStyle = '#d9b98a'; ctx.fillRect(-90, y + LIFT_FH - 3, 134, 3);
+        if (i === 0) {
+          solid(rr(-30, y + 7, 18, LIFT_FH - 10, [6, 6, 0, 0]), '#ff8f6b', { depth: 2, rim: 1.6 });
+          solid(rr(-38, y + 4, 34, 5, 2), P.coral, { depth: 0, rim: 1.4 });
+          for (let k = 0; k < 3; k++) ctx.fillRect(-78 + k * 12, y + 12, 8, 6);
+          ctx.fillStyle = '#9fd3e8'; ctx.fill(rr(6, y + 8, 24, 15, 3));
+        } else {
+          [-76, -42, 6].forEach((wx, j) => {
+            ctx.fillStyle = dark(LIFT_WALLS[i], 0.18); ctx.fill(rr(wx - 1, y + 6, 26, 18, 3));
+            ctx.fillStyle = '#a9d4ea'; ctx.fill(rr(wx + 1, y + 8, 22, 14, 2));
+            ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(wx + 3, y + 10, 4, 10);
+          });
+          if (i % 2) { ctx.fillStyle = '#ffffff'; ctx.fillRect(-80, y + 20, 34, 2.5); ctx.fillRect(-80, y + 20, 2.5, 8); ctx.fillRect(-48.5, y + 20, 2.5, 8); circle(-72, y + 18, 3.2, P.rose); circle(-64, y + 18, 3.2, P.honeyLight); }
+        }
       }
-    }
-    // a cat napping on a balcony rail
-    const cy = base - 3 * LIFT_FH + 18;
-    ellipse(-60, cy, 8, 5, '#f5a65b'); circle(-52, cy - 3, 4.2, '#f5a65b');
-    ctx.fillStyle = '#d98a3f'; ctx.beginPath(); ctx.moveTo(-55, cy - 6); ctx.lineTo(-54, cy - 10); ctx.lineTo(-52, cy - 6.5); ctx.fill(); ctx.beginPath(); ctx.moveTo(-51, cy - 6.5); ctx.lineTo(-49, cy - 10); ctx.lineTo(-48.5, cy - 5.5); ctx.fill();
+      // a cat napping on a balcony rail
+      ellipse(-60, cy, 8, 5, '#f5a65b'); circle(-52, cy - 3, 4.2, '#f5a65b');
+      ctx.fillStyle = '#d98a3f'; ctx.beginPath(); ctx.moveTo(-55, cy - 6); ctx.lineTo(-54, cy - 10); ctx.lineTo(-52, cy - 6.5); ctx.fill(); ctx.beginPath(); ctx.moveTo(-51, cy - 6.5); ctx.lineTo(-49, cy - 10); ctx.lineTo(-48.5, cy - 5.5); ctx.fill();
+      // the roof: a low wall, a water tank and a flag
+      solid(rr(-96, top - 12, 146, 9, 3), '#f1dcbc', { depth: 2, rim: 2 });
+      solid(rr(-74, top - 34, 30, 22, [8, 8, 2, 2]), '#9fd3e8', { depth: 3, rim: 2 });
+      ctx.fillStyle = '#9a8cae'; ctx.fillRect(-20, top - 46, 3, 35);
+      // the glass shaft and the machine room on top
+      const shaft = rr(46, top - 10, 40, LIFT_FLOORS * LIFT_FH + 12, 6);
+      solid(shaft, '#d6ecf7', { depth: 4, rim: 2.5, rimColor: '#a99bc4' });
+      solid(rr(42, top - 26, 48, 18, 5), '#ebe2f7', { depth: 3, rim: 2, rimColor: '#a99bc4' });
+      ctx.fillStyle = 'rgba(169,155,196,.5)';
+      for (let i = 1; i < LIFT_FLOORS; i++) ctx.fillRect(46, base - i * LIFT_FH - 1.5, 40, 2);
+    });
+    // the cat's tail and the flag
     ctx.strokeStyle = '#d98a3f'; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-67, cy); ctx.quadraticCurveTo(-74, cy + 2 + (asleep ? 0 : Math.sin(time * 2.4) * 3), -72, cy + 8); ctx.stroke();
-    // the roof: a low wall, a water tank and a flag
-    solid(rr(-96, top - 12, 146, 9, 3), '#f1dcbc', { depth: 2, rim: 2 });
-    solid(rr(-74, top - 34, 30, 22, [8, 8, 2, 2]), '#9fd3e8', { depth: 3, rim: 2 });
-    ctx.fillStyle = '#9a8cae'; ctx.fillRect(-20, top - 46, 3, 35);
     const wave = asleep ? 0 : Math.sin(time * 4) * 2;
     ctx.fillStyle = P.coral; ctx.beginPath(); ctx.moveTo(-17, top - 46); ctx.quadraticCurveTo(-4, top - 44 + wave, 6, top - 41); ctx.lineTo(-17, top - 34); ctx.fill();
-    // the glass shaft and the machine room on top
-    const shaft = rr(46, top - 10, 40, LIFT_FLOORS * LIFT_FH + 12, 6);
-    solid(shaft, '#d6ecf7', { depth: 4, rim: 2.5, rimColor: '#a99bc4' });
-    solid(rr(42, top - 26, 48, 18, 5), '#ebe2f7', { depth: 3, rim: 2, rimColor: '#a99bc4' });
-    ctx.fillStyle = 'rgba(169,155,196,.5)';
-    for (let i = 1; i < LIFT_FLOORS; i++) ctx.fillRect(46, base - i * LIFT_FH - 1.5, 40, 2);
     // the lift car: purple with a cream window, a neighbour inside, doors that slide open
     const carY = base - lift.y * LIFT_FH - 3, party = placeAnim.lift.party > 0 ? Math.abs(Math.sin(placeAnim.lift.party * 10)) * 2 : 0;
     ctx.strokeStyle = '#8a7a9a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(66, top - 9); ctx.lineTo(66, carY - 27); ctx.stroke();
@@ -1939,7 +2001,7 @@
     // a neighbour waiting outside with the floor they want (gone home to bed at night)
     if (asleep) { for (let i = 0; i < 4; i++) drawFlower(-130 + i * 80 + hash(i + 60) * 20, 28 + hash(i + 64) * 6, 0.85, [P.rose, P.honeyLight, '#fff', '#c9a3ff'][i], i + 30); return; }
     const bob = Math.sin(time * 2.2) * 1.5;
-    const nx = 112, ny = 12;
+    const nx = 112, ny = -4;                       // clear of the star count on the name sign
     ctx.fillStyle = '#5d73e8'; ctx.fill(rr(nx - 7, ny - 22, 14, 18, 6));
     ctx.fillStyle = '#4a4a72'; ctx.fillRect(nx - 6, ny - 6, 4, 7); ctx.fillRect(nx + 2, ny - 6, 4, 7);
     circle(nx, ny - 28, 7, '#e8b48e'); ctx.fillStyle = '#3b2a20'; ctx.beginPath(); ctx.arc(nx, ny - 30, 7.3, Math.PI, 0); ctx.fill();
@@ -1948,7 +2010,7 @@
       const by = ny - 58 + bob;
       solid(ell(nx + 2, by, 13, 12), P.cream, { depth: 2, rim: 2.5, rimColor: '#8e62c8' });
       ctx.fillStyle = P.cream; ctx.beginPath(); ctx.moveTo(nx - 3, by + 9); ctx.lineTo(nx + 2, by + 17); ctx.lineTo(nx + 6, by + 9); ctx.fill();
-      text(String((Math.floor(time / 6) % 5) + 3), nx + 2, by + 1, 16, '#6f47a8', null, 'center', 700);
+      text(String((Math.floor(time / 6) % (LIFT_FLOORS - 2)) + 3), nx + 2, by + 1, 16, '#6f47a8', null, 'center', 700);
     }
     for (let i = 0; i < 4; i++) drawFlower(-130 + i * 80 + hash(i + 60) * 20, 28 + hash(i + 64) * 6, 0.85, [P.rose, P.honeyLight, '#fff', '#c9a3ff'][i], i + 30);
   }
@@ -1969,12 +2031,14 @@
     if (!asleep) drawGlow(on, GAMES[key].color);
     const sq = a.sq * 0.18;
     ctx.scale(1 + sq, 1 - sq);
+    artSc = p.k * DPR;
     if (key === 'bus') drawBusPlace(asleep, lit, on);
     else if (key === 'grizzly') drawGrizzlyPlace(asleep, lit, on);
     else if (key === 'lift') drawLiftPlace(asleep, lit, on);
     else drawMrtPlace(asleep, lit, on);
     drawParticlesFor(key);
     if (L.land) drawNameSign(key, 50, asleep);
+    artSc = 0;
     ctx.restore();
   }
   // upright, the places overlap a little down the hills: their name signs go on top of them all
@@ -1982,7 +2046,7 @@
     for (const key of ORDER) {
       const p = L.places[key], a = placeAnim[key], sq = a.sq * 0.18;
       ctx.save(); ctx.translate(p.x, p.y); ctx.scale(p.k, p.k); ctx.scale(1 + sq, 1 - sq);
-      drawNameSign(key, 50, asleep);
+      artSc = p.k * DPR; drawNameSign(key, 50, asleep); artSc = 0;
       ctx.restore();
     }
   }
@@ -2352,29 +2416,40 @@
 
   // ---- Big joyful title: bouncing sticker letters ----
   const TITLE_COLORS = ['#ff6b5c', '#ffb81f', '#6fc45a', '#19a79b', '#5d73e8', '#8e62c8', '#ff8fab', '#ff9a2e', '#4fb659', '#5d9df7', '#ff6b5c'];
+  let titleFit = null;                                // the letters' widths at this size
   function drawTitle(str, x, y, size, night) {
-    ctx.font = `700 ${size}px ${FONT}`;
-    ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
-    const chars = [...str], widths = chars.map(c => ctx.measureText(c).width), spacing = size * 0.02;
-    const total = widths.reduce((a, b) => a + b, 0) + spacing * (chars.length - 1);
+    if (!titleFit || titleFit.size !== size) {
+      ctx.font = `700 ${size}px ${FONT}`;
+      const chars = [...str], widths = chars.map(c => ctx.measureText(c).width);
+      const fit = { size, chars, widths, total: widths.reduce((a, b) => a + b, 0) + size * 0.02 * (chars.length - 1) };
+      if (fontReady) titleFit = fit;
+      drawLetters(fit, x, y, night);
+    } else drawLetters(titleFit, x, y, night);
+  }
+  function drawLetters({ size, chars, widths, total }, x, y, night) {
     let cx = x - total / 2;
+    if (fontReady) artSc = DPR;                       // each letter is painted once, then only moved about
     chars.forEach((c, i) => {
       const w = widths[i], lx = cx + w / 2;
-      cx += w + spacing;
+      cx += w + size * 0.02;
       if (c === ' ') return;
       const col = TITLE_COLORS[i % TITLE_COLORS.length];
       const bounce = Math.sin(time * 3 - i * 0.55), dy = -Math.max(0, bounce) * size * 0.08;
       const sq = Math.max(0, -bounce) * 0.06;
       ctx.save(); ctx.translate(lx, y + dy); ctx.rotate(Math.sin(time * 1.7 + i * 1.3) * 0.06); ctx.scale(1 + sq, 1 - sq);
-      ctx.lineJoin = 'round';
-      ctx.lineWidth = size * 0.3; ctx.strokeStyle = 'rgba(40,24,48,.25)'; ctx.strokeText(c, 0, size * 0.07);
-      ctx.lineWidth = size * 0.28; ctx.strokeStyle = night ? '#fff3d6' : '#ffffff'; ctx.strokeText(c, 0, 0);
-      ctx.lineWidth = size * 0.1; ctx.strokeStyle = dark(col, 0.32); ctx.strokeText(c, 0, 0);
-      const grad = ctx.createLinearGradient(0, -size * 0.45, 0, size * 0.4);
-      grad.addColorStop(0, light(col, 0.32)); grad.addColorStop(0.45, col); grad.addColorStop(1, dark(col, 0.08));
-      ctx.fillStyle = grad; ctx.fillText(c, 0, 0);
+      still('title' + i + (night ? 'N' : ''), -w / 2 - size * 0.25, -size * 0.75, w + size * 0.5, size * 1.6, () => {
+        ctx.font = `700 ${size}px ${FONT}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = size * 0.3; ctx.strokeStyle = 'rgba(40,24,48,.25)'; ctx.strokeText(c, 0, size * 0.07);
+        ctx.lineWidth = size * 0.28; ctx.strokeStyle = night ? '#fff3d6' : '#ffffff'; ctx.strokeText(c, 0, 0);
+        ctx.lineWidth = size * 0.1; ctx.strokeStyle = dark(col, 0.32); ctx.strokeText(c, 0, 0);
+        const grad = ctx.createLinearGradient(0, -size * 0.45, 0, size * 0.4);
+        grad.addColorStop(0, light(col, 0.32)); grad.addColorStop(0.45, col); grad.addColorStop(1, dark(col, 0.08));
+        ctx.fillStyle = grad; ctx.fillText(c, 0, 0);
+      });
       ctx.restore();
     });
+    artSc = 0;
   }
 
   // =====================================================================
@@ -2663,6 +2738,12 @@
     state.key = key; state.screen = 'opening'; state.anyway = false;
     trans = { kind: 'open', key, t: viaHook ? 0.3 : 0, phase: 'press' };
   }
+  // Up to version 22 the service worker answered a game page it hadn't saved yet (a game new in this version, opened
+  // before the update has finished downloading, offline or on a slow connection) with the hub itself. A second
+  // hub never runs inside a game's frame: it is taken out at once and the real page is asked for again.
+  function whatLoaded(f) {
+    try { const w = f.contentWindow; return w.location.href === 'about:blank' ? 'blank' : w.__hub ? 'hub' : 'game'; } catch (e) { return 'game'; }
+  }
   function makeFrame(key) {
     removeFrame();
     const g = GAMES[key];
@@ -2671,8 +2752,21 @@
     frame.setAttribute('allow', 'autoplay; fullscreen');
     frame.setAttribute('title', g.say);
     frameLoaded = false; state.hello = null; frameBorn = performance.now(); frameLoadedAt = 0;
-    frame.addEventListener('load', () => { frameLoaded = true; frameLoadedAt = performance.now(); sendTime(); });
-    frame.src = g.url + (g.url.includes('?') ? '&' : '?') + 'hub=1' + (player.who === 'callum' ? '&callum=1' : '');
+    const f = frame, url = g.url + (g.url.includes('?') ? '&' : '?') + 'hub=1' + (player.who === 'callum' ? '&callum=1' : '');
+    let again = 0;
+    frame.addEventListener('load', () => {
+      if (f !== frame) return;
+      const got = whatLoaded(f);
+      if (got === 'blank') return;
+      if (got === 'hub') {
+        if (again++ >= 3) { state.lastError = 'not-saved'; closeGame('exit'); return; }
+        f.src = 'about:blank'; frameBorn = performance.now(); frameLoadedAt = 0;
+        setTimeout(() => { if (f === frame) f.src = url; }, 2500);
+        return;
+      }
+      frameLoaded = true; frameLoadedAt = performance.now(); sendTime();
+    });
+    frame.src = url;
     document.body.appendChild(frame);
   }
   function removeFrame() {
@@ -2801,7 +2895,9 @@
     if (trans.kind === 'open') {
       if (trans.phase === 'press' && t > 0.55) { trans.phase = 'zoom'; trans.t = 0; sfx.whoosh(); }
       else if (trans.phase === 'zoom' && t > 0.85) { trans.phase = 'wait'; trans.t = 0; makeFrame(trans.key); sfx.magic(); checkRotate(); }
-      else if (trans.phase === 'wait' && ((frameLoaded && t > 0.6) || t > 4)) { trans.phase = 'reveal'; trans.t = 0; }
+      // the loading scene stays until the game is really there (loaded, and it has said hello), so a slow or broken
+      // download never shows an empty page; a game that never says hello is closed from here (countTick)
+      else if (trans.phase === 'wait' && frameLoaded && state.hello && t > 0.6) { trans.phase = 'reveal'; trans.t = 0; }
       else if (trans.phase === 'reveal' && t > 0.55) {
         trans = null; state.screen = 'game'; overTime = 0;
         document.body.classList.add('playing'); document.body.classList.remove('covering');
@@ -3059,7 +3155,6 @@
       blitLayer(bandLayer(i), parX * b.depth);
       if (L.land) {
         if (i === bands.length - 1) {
-          drawPath(parX * b.depth, null);
           drawCritters(-1e9, 1e9, asleep);
           drawMeadowFlowers(b.y - 20, H + 50);
           L.drawOrder.forEach(key => drawPlace(key, asleep, lit));
@@ -3067,7 +3162,6 @@
       } else if (b.row !== undefined) {
         const next = bands[i + 1];
         const top = b.y - b.amp - 4, bottom = next ? next.y - next.amp - 4 : 1e9;
-        drawPath(parX * b.depth, top);
         drawCritters(top, bottom, asleep);
         drawMeadowFlowers(b.y - 20, next ? next.y - 20 : H + 50);
         for (const pr of L.props) if (pr.row === b.row) drawProp(pr, asleep);
@@ -3105,13 +3199,12 @@
     ctx.beginPath(); ctx.moveTo(shoot.x, shoot.y); ctx.lineTo(shoot.x - shoot.vx * len, shoot.y - shoot.vy * len); ctx.stroke();
     ctx.globalAlpha = a; drawSparkle(shoot.x, shoot.y, 8, '#fff8d8'); ctx.globalAlpha = 1;
   }
-  // The paper-cut path that joins the three places into one world.
-  function drawPath(dx, clipTop) {
+  // The paper-cut path that joins the four places into one world.
+  function drawPath(clipTop) {
     const pts = L.path;
     if (!pts || pts.length < 2) return;
     ctx.save();
     if (clipTop !== null) { ctx.beginPath(); ctx.rect(-50, clipTop, W + 100, H * 2); ctx.clip(); }
-    ctx.translate(dx, 0);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     [['rgba(60,80,40,.12)', 1.12, 3], ['#dcc392', 1, 0], ['#f3dfb5', 0.8, -1]].forEach(([c, wf, oy]) => {
       ctx.strokeStyle = c;
@@ -3223,6 +3316,9 @@
     if (!L || !canvas.width || canvas.width < 2) return;
     peaksLayer(); L.bands.forEach((b, i) => bandLayer(i));
     townLights(); busLights(false); busLights(true); trainLights(false); trainLights(true); liftLights(false); liftLights(true);
+    ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);     // (drawn over by the next frame)
+    ORDER.forEach(key => drawPlace(key, false, 0));
+    ctx.restore();
   }
   function drawLights(lit, asleep) {
     if (lit <= 0.01) return;
@@ -3428,7 +3524,8 @@
   }
   // While a game fills the screen the hub draws nothing: its loop stops, music scheduling stops and the
   // big canvas and painted layers are let go. wakeLoop() brings them back (closing, the sideways card).
-  let loopRunning = true, layoutDirty = false, inputSince = false;
+  let loopRunning = true, layoutDirty = false, inputSince = false, lastInput = performance.now();
+  const IDLE_AFTER = 20000;
   const gameShown = () => state.screen === 'game' && !trans && !rotateCard && !modal;
   function freeLayers() {
     for (const k in layerCache) { const c = layerCache[k] && layerCache[k].canvas; if (c) { c.width = 0; c.height = 0; } }
@@ -3455,9 +3552,12 @@
   }
   function frameLoop(now) {
     if (!loopRunning) return;
-    // the sleep scene moves slowly: about 30 frames a second is plenty
-    // (a tap or key draws the next frame at once, so the buttons always match what is on screen)
-    if (state.screen === 'sleep' && !trans && !modal && !inputSince && now - lastT < 30) { requestAnimationFrame(frameLoop); return; }
+    // the sleep scene moves slowly, and a launcher nobody has touched for a while is only waiting: about 30
+    // frames a second is plenty (a touch or key draws the next frame at once, so the buttons always match
+    // what is on screen, and the launcher is back at full speed from there)
+    if (inputSince || pointer.down || trans) lastInput = now;
+    const slow = state.screen === 'sleep' || now - lastInput > IDLE_AFTER;
+    if (slow && !trans && !modal && !inputSince && now - lastT < 30) { requestAnimationFrame(frameLoop); return; }
     inputSince = false;
     const real = Math.max(0, (now - lastT) / 1000);
     lastT = now;
@@ -3526,15 +3626,22 @@
   // =====================================================================
   function placeAt(x, y) {
     if (!L) return null;
-    let best = null, bestD = Infinity;
-    for (const key of ORDER) {
-      const b = L.places[key].box;
-      if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
-        const d = Math.abs(x - (b.x + b.w / 2)) + Math.abs(y - (b.y + b.h / 2)) * 0.5;
-        if (d < bestD) { bestD = d; best = key; }
+    // a name sign always opens its own game, also where it hangs over the next place's box
+    const onSign = signBoxes().findIndex(b => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1);
+    if (onSign >= 0) return ORDER[onSign];
+    // then the nearest place, with a little slack for the trees and star counts that stick out of the boxes
+    for (const m of [0, 30]) {
+      let best = null, bestD = Infinity;
+      for (const key of ORDER) {
+        const b = L.places[key].box, s = m * L.places[key].k;
+        if (x >= b.x - s && x <= b.x + b.w + s && y >= b.y - s && y <= b.y + b.h + s) {
+          const d = Math.abs(x - (b.x + b.w / 2)) + Math.abs(y - (b.y + b.h / 2)) * 0.5;
+          if (d < bestD) { bestD = d; best = key; }
+        }
       }
+      if (best) return best;
     }
-    return best;
+    return null;
   }
   function hitButton(x, y) {
     for (let i = buttons.length - 1; i >= 0; i--) {
@@ -3547,7 +3654,7 @@
   let pressedButton = null, pressedPlace = null, pressedOutside = false;
   canvas.addEventListener('pointerdown', e => {
     e.preventDefault();
-    initAudio();
+    initAudio(); inputSince = true;
     pointer.x = e.clientX; pointer.y = e.clientY; pointer.down = true;
     pressedPlace = null; pressedOutside = false; pillPress = null;
     if (!modal && !trans && !rotateCard && !playerCardUp() && (state.screen === 'launcher' || state.screen === 'sleep') && inPill(e.clientX, e.clientY)) {

@@ -88,8 +88,11 @@ function fetchWithin(req, ms, init = {}) {
   return fetch(req, ctl ? { ...init, signal: ctl.signal } : init).finally(() => clearTimeout(t));
 }
 async function fromCache(req) {
+  // the hub stands in for an unknown address of the app itself, never for a game's page (that would open
+  // a second hub inside the game's frame)
+  const ownPage = req.mode === 'navigate' && !/\/games\//.test(new URL(req.url).pathname);
   return (await caches.match(req, { ignoreSearch: true })) ||        // games load as index.html?hub=1
-    (req.mode === 'navigate' ? caches.match('./index.html') : undefined);
+    (ownPage ? caches.match('./index.html') : undefined);
 }
 // the response is for the file that was asked for (opaque responses have no URL to check)
 function samePath(res, req) {
@@ -110,6 +113,10 @@ async function store(cacheName, req, res) {
   } catch (e) { /* storage full or not allowed */ }
 }
 
+// After one file took too long, the next minute's files come from the cache at once (and are still refreshed
+// behind the scenes): a game is a page and then its scripts, and each of those would wait NET_WAIT again.
+let slowUntil = 0;
+
 async function networkFirst(event) {
   const req = event.request;
   // no-cache: check with the server every time (GitHub Pages sends max-age=600; an unchanged file is a cheap 304)
@@ -120,9 +127,11 @@ async function networkFirst(event) {
   const net = raw.then(res => (res.ok && !res.redirected && samePath(res, req)) ? res : Promise.reject(res));
   const cached = fromCache(req);
   let timer;
-  const slow = new Promise(resolve => { timer = setTimeout(resolve, NET_WAIT); });
+  const asked = Date.now(), hurry = asked < slowUntil;
+  net.then(() => { if (Date.now() - asked < NET_WAIT) slowUntil = 0; }).catch(() => {});       // quick again
+  const slow = new Promise(resolve => { timer = setTimeout(resolve, hurry ? 0 : NET_WAIT); });
   try {
-    const first = await Promise.race([net, slow.then(async () => (await cached) || net)]);
+    const first = await Promise.race([net, slow.then(async () => { if (!hurry) slowUntil = Date.now() + 60000; return (await cached) || net; })]);
     return first || (await cached) || net;
   } catch (e) {
     const hit = await cached;
