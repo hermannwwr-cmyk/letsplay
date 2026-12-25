@@ -243,7 +243,7 @@
 
   // ---------- layout ----------
   // Works upright and sideways: the panel is always on the right; the question card sits bottom left (sideways) or
-  // along the bottom (upright phones, where the panel tucks away while a question is on).
+  // along the bottom (upright). On upright screens and phones the panel tucks away while a question is on.
   const L = { w: 0, h: 0, bh: 64, top: 80, tall: false, short: false, grid: false, fb: 70, panel: { x0: 0, y0: 0, x1: 0, y1: 0 }, tuck: false };
   U.L = L;
   let probe;
@@ -300,21 +300,21 @@
     else {
       for (let cell = L.w < 1000 ? 46 : 52; cell >= 34; cell -= 4) {        // (smaller until it fits beside the panel)
         st.setProperty('--cell', cell + 'px'); st.setProperty('--btn', (cell + 32) + 'px'); st.setProperty('--pip', (cell * 1.6) + 'px');
-        if (c.offsetWidth <= L.panel.x0 - L.s.l - 12) break;
+        if (c.offsetWidth <= (L.tuck ? L.w - L.s.r : L.panel.x0 - 12) - L.s.l) break;
       }
     }
     if (!L.tall) {
-      // centred in the room left of the panel
-      st.setProperty('--qx', ((L.s.l + L.panel.x0) / 2) + 'px'); st.setProperty('--qtx', '-50%');
+      // centred in the room left of the panel (or in the whole width when the panel is tucked away)
+      st.setProperty('--qx', ((L.s.l + (L.tuck ? L.w - L.s.r : L.panel.x0)) / 2) + 'px'); st.setProperty('--qtx', '-50%');
     }
     cardTop = c.offsetTop;             // (where it rests: its slide-in animation doesn't count)
   }
   U.cardChanged = function (c) {
     card = c;
-    if (c) placeCard(c);
     tuck();
+    if (c) placeCard(c);
   };
-  function tuck() { L.tuck = !!card && L.tall; if (panelEl) panelEl.classList.toggle('tuck', L.tuck); }
+  function tuck() { L.tuck = !!card && (L.tall || L.short || L.w < 960); if (panelEl) panelEl.classList.toggle('tuck', L.tuck); }
   // The part of the screen the 3D view should use (the camera fits its subject into it: world.js)
   const box = { x0: 0, y0: 0, x1: 0, y1: 0 };      // (one object, reused every frame)
   const setBox = (x0, y0, x1, y1) => { box.x0 = x0; box.y0 = y0; box.x1 = x1; box.y1 = y1; return box; };
