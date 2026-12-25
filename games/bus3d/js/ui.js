@@ -720,7 +720,7 @@
     BB.on('job:new', () => renderJob());
     BB.on('job:target', () => { if (washRoute) washRoute = null; renderJob(); });   // (the job took over the way)
     BB.on('job:stopDone', () => renderJob());
-    BB.on('job:done', () => { renderJob(); U.confetti(); });
+    BB.on('job:done', (d) => { renderJob(); if (!(d && d.quiet)) U.confetti(); });
     // driving controls only while driving: hidden from arrival at a stop (people boarding, the question) until the
     // stop is finished
     let qShown = false;
@@ -926,7 +926,9 @@
     // (during the job-done banner the job is over: going home now, so jobDone says nothing more after "Home!")
     if (J.phase === 'done') J.phase = 'home';
     if (!asked) BB.say('Home!');
+    leaving = true;
     U.fade(() => {
+      leaving = false;
       if (BB.bedtime) return;
       try { if (J.hideQuestion) J.hideQuestion(); } catch (e) { console.error(e); }
       J.wantDepot = false;
@@ -936,6 +938,8 @@
     });
   }
   U.goHome = goHome;
+  let leaving = false;
+  U.goingHome = () => leaving;             // (fading to the home screen: jobs.js starts no more lines)
   // A kind question card: {pic: icon name or svg, words, say, yes(), no()}. Big Yes and No, both spoken words.
   let askEl = null;
   U.ask = function (o) {

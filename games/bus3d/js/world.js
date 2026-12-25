@@ -1316,8 +1316,9 @@
       b.ball(2.1 * s, col, x, y0 + 3.9 * s, z, 0, 1, 1.1, 1);
       b.ball(1.1 * s, light(col, 0.2), x - 0.7 * s, y0 + 4.6 * s, z - 0.6 * s, 0);
     }
-    propEnd(b, p0, x + FRAME.x, z + FRAME.z, kind === 'rain' ? 4.3 * s : kind === 'flame' ? 3.6 * s : kind === 'palm' ? 3 * s : 2.4 * s);
-    TREE_SPOTS.push([x + FRAME.x, z + FRAME.z, y0 + (kind === 'rain' ? 4.6 : kind === 'palm' ? 5.4 : 4.0) * s, (kind === 'rain' ? 3.6 : kind === 'palm' ? 1.6 : 2.4) * s]);
+    const pr = kind === 'rain' ? 4.3 * s : kind === 'flame' ? 3.6 * s : kind === 'palm' ? 3 * s : 2.4 * s;
+    propEnd(b, p0, x + FRAME.x, z + FRAME.z, pr);
+    TREE_SPOTS.push([x + FRAME.x, z + FRAME.z, y0 + (kind === 'rain' ? 4.6 : kind === 'palm' ? 5.4 : 4.0) * s, (kind === 'rain' ? 3.6 : kind === 'palm' ? 1.6 : 2.4) * s, pr]);
   }
   W.tree = tree;
   // Where the resting cameras stand (each stop's view, the garage views): no trees or lamp posts there.
@@ -2767,6 +2768,8 @@
   // ---------- Christmas: W.setXmas(on) ----------
   // Big decorated trees (the depot yard, the waterfront, the city, old town, the airport), wreaths on the bus stop
   // shelters, and fairy lights (one Points draw call) on the street trees and along the roofs; they glow at night.
+  // The wreaths and the lights of shelters and trees hide together with their shelter or tree (the same centre and size
+  // in aCenter): left behind, a wreath hung in the air right in front of the friends to count.
   let xmasDecor = null, xmasLights = null, xmasKit = null, xmasOn = false;
   function bigXmasTree(q, h) {
     q.cyl(0.45, 0.6, h * 0.16, 6, P.woodDark, 0, 0, 0);
@@ -2775,9 +2778,9 @@
     for (const [x, z, c] of [[1.2, 0.8, P.coral], [-1.0, 1.1, P.berry], [0.4, -1.3, P.honey], [-1.3, -0.6, P.teal]]) { q.box(0.9, 0.7, 0.9, c, x, 0, z); q.box(0.95, 0.12, 0.2, '#fff6e0', x, 0.7, z); }
   }
   function buildXmas() {
-    const xb = BB.mk.builder(), lp = [], lc = [], xl = BB.landmarks && BB.landmarks.batch && BB.landmarks.christmasTree ? BB.landmarks.batch() : null;
+    const xb = BB.mk.builder(), lp = [], lc = [], la = [], xl = BB.landmarks && BB.landmarks.batch && BB.landmarks.christmasTree ? BB.landmarks.batch() : null;
     const cols = [[1, 0.35, 0.3], [1, 0.82, 0.3], [0.35, 0.85, 0.5], [0.45, 0.6, 1], [1, 0.55, 0.85]];
-    const light = (x, y, z, i) => { lp.push(x, y, z); const c = cols[i % cols.length]; lc.push(c[0], c[1], c[2]); };
+    const light = (x, y, z, i, px = 1e5, pz = 1e5, pr = 1e5) => { lp.push(x, y, z); la.push(px, pz, pr); const c = cols[i % cols.length]; lc.push(c[0], c[1], c[2]); };
     for (const [x, z, h] of XMAS_TREES) {
       let kit = false;
       if (xl) try { xl.add('christmasTree', x, z, 0, h / 7); if (BB.landmarks.giftPile) xl.add('giftPile', x + h * 0.32, z + h * 0.2, 0.4, 4); kit = true; } catch (e) { console.error(e); }
@@ -2785,15 +2788,16 @@
       for (let k = 0; k < 40; k++) { const t = k / 40, a = t * Math.PI * 9, r = h * 0.34 * (1 - t) + 0.3; light(x + Math.cos(a) * r, 0.2 + h * (0.2 + t * 0.75), z + Math.sin(a) * r, k); }
     }
     for (const st of W.stops) {
-      const p = st.pos, wx = p.x - st.side.x * 0.1, wz = p.z - st.side.z * 0.1;
+      const p = st.pos, wx = p.x - st.side.x * 0.1, wz = p.z - st.side.z * 0.1, pr = st.minor ? 3.0 : 4.4, p0 = propStart(xb);   // (pr as in buildStops)
       xb.at(wx, 2.9, wz, st.heading + Math.PI / 2, (q) => {
         if (LM('wreath', q, { r: 0.6 })) return;
         q.add(new THREE.TorusGeometry(0.55, 0.18, 5, 12), '#2f8a55', 0, 0, 0); q.box(0.4, 0.3, 0.12, '#e8473b', 0, -0.55, 0.1);
       });
-      for (let k = 0; k < 10; k++) light(p.x + st.fwd.x * (k - 4.5) * 0.8 - st.side.x * 1.3, 3.05, p.z + st.fwd.z * (k - 4.5) * 0.8 - st.side.z * 1.3, k);
+      propEnd(xb, p0, p.x, p.z, pr);
+      for (let k = 0; k < 10; k++) light(p.x + st.fwd.x * (k - 4.5) * 0.8 - st.side.x * 1.3, 3.05, p.z + st.fwd.z * (k - 4.5) * 0.8 - st.side.z * 1.3, k, p.x, p.z, pr);
     }
     let i = 0;
-    for (const [x, z, y, r] of TREE_SPOTS) for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2 + i; light(x + Math.cos(a) * r * 0.85, y + (k % 2) * 0.6 - 0.2, z + Math.sin(a) * r * 0.85, i + k); i++; }
+    for (const [x, z, y, r, pr] of TREE_SPOTS) for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2 + i; light(x + Math.cos(a) * r * 0.85, y + (k % 2) * 0.6 - 0.2, z + Math.sin(a) * r * 0.85, i + k, x, z, pr); i++; }
     for (const B of BLDG) {
       const c = Math.cos(B.ry), s2 = Math.sin(B.ry);
       const corner = (lx, lz) => ({ x: B.x + lx * c + lz * s2, z: B.z - lx * s2 + lz * c });
@@ -2803,14 +2807,14 @@
         for (let j = 0; j < n; j++) light(a.x + (b2.x - a.x) * j / n, B.H + 0.4, a.z + (b2.z - a.z) * j / n, i++);
       }
     }
-    xmasDecor = xb.mesh(); xmasDecor.name = 'xmasDecor'; xmasDecor.matrixAutoUpdate = false; xmasDecor.updateMatrix();
+    xmasDecor = propMesh(xb, fadeMat(new THREE.MeshLambertMaterial({ vertexColors: true })), 'xmasDecor'); xmasDecor.matrixAutoUpdate = false; xmasDecor.updateMatrix();
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3));
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3)); geo.setAttribute('aCenter', new THREE.Float32BufferAttribute(la, 3));
     const c = document.createElement('canvas'); c.width = c.height = 32;
     const x = c.getContext('2d'), gr = x.createRadialGradient(16, 16, 1, 16, 16, 15);
     gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     x.fillStyle = gr; x.fillRect(0, 0, 32, 32);
-    xmasLights = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.5, map: new THREE.CanvasTexture(c), vertexColors: true, transparent: true, depthWrite: false, fog: true }));
+    xmasLights = new THREE.Points(geo, fadeMat(new THREE.PointsMaterial({ size: 0.5, map: new THREE.CanvasTexture(c), vertexColors: true, transparent: true, depthWrite: false, fog: true })));
     xmasLights.name = 'xmasLights'; xmasLights.frustumCulled = false;
     W.scene.add(xmasDecor, xmasLights);
     if (xl) { xmasKit = xl.mesh(); xmasKit.name = 'xmasKit'; W.scene.add(xmasKit); }

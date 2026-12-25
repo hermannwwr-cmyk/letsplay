@@ -35,10 +35,11 @@
   // one after another. Only a child's own tap (counting, skip, say again) cuts in.
   // (while the "Go home?" card is up the story waits, and if the child chose Home it says nothing more)
   const askUp = () => !!(BB.ui && BB.ui.asking && BB.ui.asking());
+  const goingHome = () => !!(BB.ui && BB.ui.goingHome && BB.ui.goingHome());   // (Yes was tapped: the screen is fading to the home screen)
   const afterAsk = () => new Promise((r) => { const t = setInterval(() => { if (!askUp()) { clearInterval(t); r(); } }, 150); });
   const say = (text, opts) => askUp()
-    ? afterAsk().then(() => (J.phase === 'home' || BB.bedtime ? undefined : BB.say(text, opts || { queue: true })))
-    : BB.say(text, opts || { queue: true });
+    ? afterAsk().then(() => (J.phase === 'home' || goingHome() || BB.bedtime ? undefined : BB.say(text, opts || { queue: true })))
+    : goingHome() ? Promise.resolve() : BB.say(text, opts || { queue: true });
   const sayNow = (text) => BB.say(text, { queue: false });
   const plural = (n, one, many) => (n === 1 ? one : many);
   const timeUp = () => !!(BB.bedtime || (BB.hub && BB.hub.timeUp && BB.hub.timeUp()));
@@ -255,6 +256,7 @@
       LOOK_DATA.push({ shirt: shirts[i], skin: skins[i % skins.length], hair: hairs[i % hairs.length], kid });
     }
   }
+  const PEOPLE = new Set();        // every person of a job in the scene now (waiting, walking, waving)
   // style: { kid, prop: 'bag'|'case'|'balloon'|'umbrella'|'cat'|'kite'|'durian'|'paper', geo (a friend's own look) }
   const KID_LOOKS = [2, 5];
   // style.look ({shirt, skin, hair, kid}) dresses them exactly (someone getting off looks like whoever sat in that seat);
@@ -270,7 +272,7 @@
     const pg = style.prop && PROPS[style.prop] ? (style.prop === 'case' && style.seat != null ? caseGeo(bagColor(style.seat)) : PROPS[style.prop]) : null;
     const both = pg && style.prop !== 'balloon' ? withProp(geo, pg, style.kid ? 0.72 : 1) : null;
     if (both) geo = both;
-    const m = new THREE.Mesh(geo, BB.mk.mat); m.name = 'person'; BB.scene.add(m);
+    const m = new THREE.Mesh(geo, BB.mk.mat); m.name = 'person'; BB.scene.add(m); PEOPLE.add(m);
     m.userData.look = style.look || style.lookData || LOOK_DATA[li];
     if (pg) {
       if (!both) {
@@ -451,7 +453,15 @@
   }
   J.friendsMet = () => friendsMet().slice();
   function friendStyle(f) { if (!f.geo) f.geo = friendGeo(f.look); return { geo: f.geo, lookData: f.look, prop: f.prop, kid: !!f.look.kid, friend: f.id }; }
-  const removePerson = (m) => { BB.scene.remove(m); };
+  const removePerson = (m) => { PEOPLE.delete(m); BB.scene.remove(m); };
+  // Home in the middle of things: everybody in the street goes at once, also those whose turn to walk hasn't come yet,
+  // and `crowd` moves on, so nobody of an interrupted "one after another" still gets on or off afterwards.
+  let crowd = 0;
+  function clearPeople() {
+    crowd++;
+    for (const m of PEOPLE) removePerson(m);
+    J.walkers = []; J.waiting = []; J.extras = [];
+  }
   function clearWaiting() { for (const m of J.waiting) removePerson(m); J.waiting = []; }
   const GROUND = 0.25;
   // Points next to the bus, in the front carriage's frame (+x is the door side, the kerb).
@@ -533,7 +543,8 @@
   }
   // People get on one after another (a little overlap, so a queue of 4 doesn't take ages).
   function boardPeople(list, onSeat) {
-    return Promise.all(list.map((m, i) => wait(i * 380).then(() => boardOne(m, onSeat))));
+    const c = crowd;
+    return Promise.all(list.map((m, i) => wait(i * 380).then(() => (c === crowd ? boardOne(m, onSeat) : null))));
   }
   // One person gets off: the last seated leaves first (seat n-1), steps out of the door and walks away along the
   // pavement, waving goodbye with a little hop.
@@ -754,7 +765,7 @@
     });
   }
   function walkAway(m) {
-    if (m.userData.gone) return;
+    if (m.userData.gone || !PEOPLE.has(m)) return;
     m.userData.gone = true;
     J.extras = J.extras.filter((x) => x !== m);
     const away = kerbSpot(1.8 + Math.random() * 0.6, -9 - Math.random() * 4, true);   // along the pavement
@@ -764,8 +775,8 @@
   function releaseExtras() { for (const m of J.extras.slice()) { m.userData.released = true; walkAway(m); } scene.unwave(); }
   // several people get off one after another, overlapping (a new one every 0.45 s), so 4 take about 3 s
   async function alightPeople(count, onLeave, stay, style) {
-    const all = [];
-    for (let i = 0; i < count; i++) { all.push(alightOne(onLeave, stay, style)); if (i < count - 1) await wait(450); }
+    const all = [], c = crowd;
+    for (let i = 0; i < count && c === crowd; i++) { all.push(alightOne(onLeave, stay, style)); if (i < count - 1) await wait(450); }
     await Promise.all(all);
   }
   // Everybody gets off and walks away (e.g. for a goodnight moment). cb when the bus is empty.
@@ -840,12 +851,15 @@
   }
   // A bigger number over the bus's middle while "3 friends are on the bus" is said (only the starting number).
   let countTag = null;
-  function showCount(n) {
-    if (!BB.scene || typeof BB.bus.seatWorld !== 'function') return;
+  function makeCount() {
     if (!countTag) {
       countTag = new THREE.Sprite(new THREE.SpriteMaterial({ map: texFor(''), transparent: true, depthTest: false, depthWrite: false, fog: false }));
-      countTag.renderOrder = 21; countTag.userData = { base: 1.5, pulse: false, pop: 0 }; BB.scene.add(countTag);
+      countTag.renderOrder = 21; countTag.userData = { base: 1.5, pulse: false, pop: 0 }; countTag.visible = false; BB.scene.add(countTag);
     }
+  }
+  function showCount(n) {
+    if (!BB.scene || typeof BB.bus.seatWorld !== 'function') return;
+    makeCount();
     countTag.material.map = texFor(String(n)); countTag.material.needsUpdate = true;
     countTag.visible = n > 0; countTag.userData.pop = 1;
     placeCount();
@@ -1542,6 +1556,7 @@
     if (v === q.answer) {
       q.done = true;
       J.stopStart = null;
+      const g = endGen; if (!vmode()) ending = J.current;
       card.classList.add('wait');
       card.classList.remove('hint', 'counting');
       btn.classList.add('yes'); BB.sfx.right();
@@ -1556,6 +1571,7 @@
       const counted = flyCoins(btn, cash);
       showSum('n1', 'n2', 'ask'); litSum(null); fillSum(q.answer);
       await Promise.all([sayNow(`Yes! ${sumWords(q)} ${praise()}`), wait(1400), counted]);
+      if (g !== endGen) return;                  // (Home meanwhile: the stop was finished there, endStopNow)
       hideQuestion();
       if (q.onRight) q.onRight(q, cash);
     } else {
@@ -1571,7 +1587,7 @@
 
   // First wrong try: the seats glow and Mina invites the child to tap and count them.
   async function countTogether(q) {
-    const s = ++seq;
+    const c = card; seq++;
     clearCounting();
     litSum(null);
     card.classList.add('hint', 'counting');
@@ -1580,7 +1596,9 @@
     if (bird) bird.classList.add('talk');
     card.classList.add('wait');
     await say(vmode() ? "Let's count together! Tap each picture and count." : "Let's count together! Tap each friend and count.");
-    if (s !== seq || !card) return;
+    // however the line ended (said, or cut off by a tap on a friend or on the speaker), the buttons work again; only
+    // not on another card. (Not a `seq` check: the speaker moves seq on, and the buttons once stayed off for good.)
+    if (card !== c || q.done || J.teaching) return;
     if (bird) bird.classList.remove('talk');
     card.classList.remove('wait');
   }
@@ -2153,27 +2171,41 @@
     J.stopStart = { job, stop, q, pax0: BB.bus.passengers | 0, seats: Object.assign({}, job.seats || {}), friendBye: job.friendBye || null };
     BB.later(350, () => { if (J.phase === 'stop') runStop(stop, q, (qq, cash) => afterRight(stop, qq, cash)); });
   }
+  // The question of the stop is answered and only its ending still plays (the praise, a goodbye, the last people
+  // getting off; or a scene's last moment). `ending` is its job meanwhile. Home then finishes the stop at once
+  // (endStopNow, called from J.update), and `endGen` moves on, so the interrupted ending does nothing more.
+  let ending = null, endGen = 0;
+  function endStopNow() {
+    const job = ending; ending = null; endGen++;
+    if (!job || J.current !== job) return;
+    clearPeople(); clearMarker(); scnClear();
+    if (job.index < job.stops.length) job.index++;       // (else the last people were just getting off)
+    job.q = null; job.friendBye = null;
+    if (job.index < job.stops.length) return;             // the next stop after Play and Drive
+    // that was the last one: the job is done, with its ticket and coins, without the banner
+    BB.bus.passengers = 0; J.current = null;
+    const n = BB.save.jobsDone = (BB.save.jobsDone | 0) + 1;
+    stampJob(job); BB.saveNow();
+    BB.depot.add(CASH_JOB, { quiet: true }); job.cash += CASH_JOB;
+    BB.emit('job:done', { cash: job.cash, job, jobs: n, trophy: n % 5 === 0, quiet: true });
+  }
   async function afterRight(stop, q, cash) {
     const job = J.current; if (!job) return;
+    const g = endGen, gone = () => g !== endGen || J.current !== job || BB.bedtime;
     job.cash += cash;
     BB.emit('job:stopDone', { correct: true, cash, stop, tries: q.tries, bonus: !!q.bonus });
     if (q.group) job.groupOn = q.k + (q.preStyle ? Math.max(0, q.pre) : 0);   // the themed group now on board
     if (q.bonus) await say('Thank you for stopping in the rain!');
     // a friend got off here (one of the people getting off): their own goodbye, now the question is answered
-    if (job.friendBye && J.current === job && J.phase !== 'home' && job.index < job.stops.length - 1) await friendBye(job);
+    if (job.friendBye && !gone() && job.index < job.stops.length - 1) await friendBye(job);
     await wait(250);
-    if (J.current !== job || BB.bedtime) return;
-    if (J.phase === 'home') {
-      job.index++; job.q = null; job.friendBye = null;
-      if (job.index >= job.stops.length) { BB.bus.passengers = 0; J.current = null; BB.save.jobsDone = (BB.save.jobsDone | 0) + 1; stampJob(job); BB.saveNow(); }
-      return;
-    }
+    if (gone()) return;
     job.index++;
     if (job.index >= job.stops.length) {
       // end of the line: everybody gets off with a wave (so the next job starts fresh, no getting-off warm-ups), each
       // with the thing they got on with (job.seats). A themed trip ends with the group's own goodbye (balloons float
       // up and pop: "Happy birthday!"); a friend on board says theirs as they step off.
-      if (job.friendBye) { await friendBye(job); if (J.current !== job || BB.bedtime) return; }   // (a friend got off for this stop's question)
+      if (job.friendBye) { await friendBye(job); if (gone()) return; }   // (a friend got off for this stop's question)
       const all = BB.bus.passengers | 0, T = job.theme ? THEMES[job.theme] : null;
       let line = T ? (typeof T.drop === 'function' ? T.drop() : T.drop) : endLine();
       if (job.theme === 'airport' && !/city/i.test(((stop && stop.id) || '') + ' ' + ((stop && stop.name) || ''))) line = 'Bye bye! Have a lovely trip!';
@@ -2181,13 +2213,15 @@
         let popped = false;
         const style = { onPop: () => { if (!popped && BB.ui && BB.ui.confetti) { popped = true; BB.ui.confetti(); } } };
         const fr = friendAboard(job);
-        await Promise.all([say(line).then(() => (fr && J.current === job ? friendBye(job, fr) : null)), alightPeople(all, null, false, style)]);
+        await Promise.all([say(line).then(() => (fr && !gone() ? friendBye(job, fr) : null)), alightPeople(all, null, false, style)]);
         job.friendBye = null;
-        if (J.current !== job || BB.bedtime) return;
-      } else if (T) { await say(line); if (J.current !== job || BB.bedtime) return; }
+        if (gone()) return;
+      } else if (T) { await say(line); if (gone()) return; }
+      ending = null;
       BB.bus.closeDoors();
       jobDone(); return;
     }
+    ending = null;
     BB.bus.closeDoors();
     if (timeUp()) { bedtime(); return; }     // time is up: this stop is finished, no new one
     setPhase('drive');
@@ -2465,10 +2499,12 @@
     }
     if (list.some((m) => !m.parent)) return;                                   // (cleared meanwhile: Home, bedtime)
     J.waiting = J.waiting.filter((m) => list.indexOf(m) < 0);
-    await Promise.all(list.map((m, i) => wait(i * 350).then(async () => { await walkTo(m, doorOut(), 3.2); removePerson(m); BB.sfx.pop(); })));
+    const c = crowd;
+    await Promise.all(list.map((m, i) => wait(i * 350).then(async () => { if (c !== crowd) return; await walkTo(m, doorOut(), 3.2); removePerson(m); BB.sfx.pop(); })));
   }
   async function hopOut(count, style) {
-    for (let i = 0; i < count; i++) {
+    const c = crowd;
+    for (let i = 0; i < count && c === crowd; i++) {
       const m = person(BB.randInt(0, 7), style); m.position.copy(doorOut()); J.extras.push(m);
       walkTo(m, kerbSpot(2.2, -1 - i * 0.9, false), 3).then(() => { m.userData.jump = 1; m.userData.jumpDelay = 0; BB.later(1400, () => walkAway(m)); });
       await wait(350);
@@ -3371,7 +3407,7 @@
     J.stopStart = null;
     BB.bus.stopAt(leg.to, () => arriveLeg(job, leg));
     BB.emit('job:target', { stop: leg.to, job });
-    if (!quiet && leg.go) say(leg.go, { queue: true });
+    if (!quiet && (leg.go || leg.start)) say(leg.go || leg.start, { queue: true });   // (start: back from Home on the way to the first place)
   }
   async function arriveLeg(job, leg) {
     if (J.current !== job) return;
@@ -3384,7 +3420,11 @@
     if (!ok()) return;
     try { await leg.run(ok); } catch (e) { console.error(e); }
     if (!ok()) return;
+    ending = job;                            // (Home from here on: this leg is done, endStopNow)
+    const e = endGen;
     await wait(1200);
+    if (e !== endGen || J.current !== job || BB.bedtime) return;
+    ending = null;
     scnClear();
     job.index++;
     if (job.index >= job.legs.length) { clearMarker(); jobDone(); return; }
@@ -3835,10 +3875,7 @@
     const st = J.stopStart; J.stopStart = null;
     if (!st || J.current !== st.job) return;
     stopGen++; seq++;
-    for (const w of J.walkers) removePerson(w.m);
-    J.walkers = [];
-    for (const m of J.extras) removePerson(m);
-    J.extras = [];
+    clearPeople();
     tweens.length = 0;
     scene.reset(); hideCount(); clearMarks();
     BB.bus.passengers = st.pax0;
@@ -3872,6 +3909,8 @@
     const away = BB.ui && BB.ui.facingAway && BB.ui.facingAway();
     say(away ? 'Tap the turn around button!' : stillT > 8 ? 'Hold the green pedal to go!' : 'Follow the yellow arrows!');
   }
+  const isWalking = (m) => { for (let i = 0; i < J.walkers.length; i++) if (J.walkers[i].m === m) return true; return false; };
+  const seatTap = (i) => { if (!card) return; if (J.teaching) skipTeach(); else if (J.phase === 'question') countTap(i); };
   J.update = function (dt) {
     if (wishEl && BB.bedtime) dropWish();
     if (BB.bedtime && marker) clearMarker();           // (the goodnight: no sign left standing)
@@ -3884,8 +3923,9 @@
       if (PZ.on) pumpEnd(true);                // (Home at the pump: the nozzle back, the gauge gone; after Drive the pump comes first)
       if (marker && marker.kind === 'pump') clearMarker();
       J.wantPump = false;
+      if (ending) endStopNow();                // (the question was answered: the stop is done)
       if (J.stopStart) rewindStop();
-      if (J.current && J.current.vehicle && J.stopStart !== false) { legGen++; clearWaiting(); scnClear(); clearMarker(); for (const m of J.extras) removePerson(m); J.extras = []; for (const w of J.walkers) removePerson(w.m); J.walkers = []; }
+      if (J.current && J.current.vehicle) { legGen++; endGen++; clearPeople(); scnClear(); clearMarker(); siren(false); }   // (the leg starts again after Play and Drive)
       return;                                  // nothing walks or boards while the home screen is up
     }
     for (let i = J.walkers.length - 1; i >= 0; i--) {
@@ -3900,12 +3940,14 @@
       if (w.t >= 1) { J.walkers.splice(i, 1); if (w.done) w.done(); }
     }
     // people waiting at the stop bob gently, now and then a happy little hop
+    // (plain loops from here on: no new lists every frame)
     const now = performance.now() / 1000;
-    J.waiting.forEach((m, i) => {
-      if (J.walkers.some((w) => w.m === m)) return;
+    for (let i = 0; i < J.waiting.length; i++) {
+      const m = J.waiting[i];
+      if (isWalking(m)) continue;
       const s = m.userData.seed || i;
       m.position.y = GROUND + Math.max(0, Math.sin(now * 2 + s)) * 0.05 + Math.max(0, Math.sin(now * 1.3 + s * 2) - 0.92) * 3;
-    });
+    }
     // in the rain, the people with umbrellas at the bonus stop hop and wave as the bus comes near
     if (J.phase === 'drive' && BB.bus.pos) {
       for (const m of J.waiting) {
@@ -3919,16 +3961,16 @@
     }
     // a horn toot: two happy jumps with a wiggle, facing the bus
     const bp = BB.bus.pos;
-    for (const m of J.waiting.concat(J.extras, J.walkers.map((w) => w.m))) {
-      const u = m.userData;
-      if (J.extras.includes(m) && !J.walkers.some((w) => w.m === m)) m.position.y = GROUND;   // standing on the pavement
+    for (const m of PEOPLE) {
+      const u = m.userData, walking = isWalking(m);
+      if (!walking && J.extras.includes(m)) m.position.y = GROUND;   // standing on the pavement
       if (!(u.jump > 0)) continue;
       if (u.jumpDelay > 0) { u.jumpDelay -= dt; continue; }
       u.jump = Math.max(0, u.jump - dt / 1.1);
       const ph = (1 - u.jump) * 2;                         // 0..2: two hops
       m.position.y += Math.sin((ph % 1) * Math.PI) * 0.55;
       m.rotation.z = Math.sin(ph * Math.PI * 2) * 0.18 * u.jump;
-      if (bp && !u.keepFace && !J.walkers.some((w) => w.m === m)) m.rotation.y = Math.atan2(bp.x - m.position.x, bp.z - m.position.z);
+      if (bp && !u.keepFace && !walking) m.rotation.y = Math.atan2(bp.x - m.position.x, bp.z - m.position.z);
       if (u.jump === 0) m.rotation.z = 0;
     }
     // the hands-on moment (targets, hints, the game's help), the fire's smoke and water
@@ -3946,13 +3988,14 @@
     }
     if (BATCHES.size) scnBatchSync();
     // the glowing numbers above the seats pop in and the hint ones pulse
-    marks.forEach((sp, i) => { if (sp.visible) placeMark(i); });
+    for (let i = 0; i < marks.length; i++) if (marks[i].visible) placeMark(i);
     const qq = J.question, canTap = card && J.phase === 'question' && qq && !qq.done;
-    scene.setHits(canTap && !vmode() ? BB.clamp(BB.bus.passengers | 0, 0, 10) : 0, (i) => { if (!card) return; if (J.teaching) skipTeach(); else if (J.phase === 'question') countTap(i); });
+    scene.setHits(canTap && !vmode() ? BB.clamp(BB.bus.passengers | 0, 0, 10) : 0, seatTap);
     if (!vmode() && BB.bus.seats && BB.bus.seats.length >= 10) scene.update(dt);   // vehicles have no seats
     if (countTag && countTag.visible) placeCount();
-    for (const sp of (countTag ? marks.concat(countTag) : marks)) {
-      if (!sp.visible) continue;
+    for (let i = 0; i <= marks.length; i++) {
+      const sp = i < marks.length ? marks[i] : countTag;
+      if (!sp || !sp.visible) continue;
       const u = sp.userData;
       u.pop = Math.max(0, u.pop - dt * 4);
       const s = u.base * (1 + u.pop * 0.5) * (u.pulse ? 1 + Math.sin(now * 6) * 0.12 : 1);
@@ -3960,5 +4003,16 @@
     }
   };
 
-  J.init = function () { buildLooks(); buildProps(); BB.later(0, () => { try { buildUpstairs(); } catch (e) { console.error(e); } }); };
+  // Things first drawn in the middle of play whose shaders would otherwise be made at that very moment (a stutter as the
+  // first story starts, as a ride sets off, at the first fuel stop): a hidden one of each is in the scene while bus.js
+  // warms the shaders up at load (W.prewarm compiles hidden things too), then the spare ones leave the scene.
+  function warmUp() {
+    makeCount();
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: rideMarkTex('pump'), transparent: true, alphaTest: 0.05 }));
+    pumpBuild();
+    const spare = [sp, PZ.hose]; J._spare = spare;         // (kept: a freed material would take its shader with it)
+    for (const m of spare) { m.visible = false; BB.scene.add(m); }
+    BB.later(0, () => { for (const m of spare) { if (!(m === PZ.hose && pumpNear)) BB.scene.remove(m); m.visible = true; } });
+  }
+  J.init = function () { try { warmUp(); } catch (e) { console.error(e); } buildLooks(); buildProps(); BB.later(0, () => { try { buildUpstairs(); } catch (e) { console.error(e); } }); };
 })();
