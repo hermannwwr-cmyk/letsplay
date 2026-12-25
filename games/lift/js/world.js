@@ -21,8 +21,10 @@
   W.CX = CX; W.SH0 = SH0; W.DOOR_X = DOOR_X;
   W.floorY = (f) => (f - 1) * FH;
   // ten places in the lift, in ten-frame order: the back row (0-4) from the door side, then the front row (5-9)
-  const SPOT_Z = [-0.62, 0.36];
-  W.spot = (i, out) => { out.x = CX - 1.2 + (i % 5) * 0.6; out.z = SPOT_Z[i < 5 ? 0 : 1]; return out; };
+  // The back row stands on a low step and a little to the side, so everyone's face shows for counting.
+  const STEP = 0.3;
+  W.spot = (i, out) => { out.x = CX + (i < 5 ? -1.2 : -1.31) + (i % 5) * 0.53; out.z = i < 5 ? -0.8 : 0.36; return out; };
+  const stepUp = (z) => LL.clamp((-0.3 - z) / 0.2, 0, 1) * STEP;      // how high the lift's floor is at z
   // the waiting queue on a landing: two short rows by the lift door, the first one nearest
   W.queueSpot = (i, out) => { out.x = 1.15 - (i >> 1) * 0.78 - (i & 1) * 0.32; out.z = (i & 1) ? -0.75 : 0.45; return out; };
 
@@ -262,7 +264,7 @@
     // the floor numbers beside each lift door (one textured mesh)
     const pos = [], uv = [];
     for (let f = 1; f <= NF; f++) {
-      const y = W.floorY(f) + 2.95 - 0.35, x0 = 1.1 - 0.42, x1 = 1.1 + 0.42, y0 = y - 0.42, y1 = y + 0.42, z = ZB + 0.1, u0 = (f - 1) / 9, u1 = f / 9;
+      const y = W.floorY(f) + 2.95 - 0.35, x0 = -0.3 - 0.42, x1 = -0.3 + 0.42, y0 = y - 0.42, y1 = y + 0.42, z = ZB + 0.1, u0 = (f - 1) / 9, u1 = f / 9;
       pos.push(x0, y0, z, x1, y0, z, x1, y1, z, x0, y0, z, x1, y1, z, x0, y1, z);
       uv.push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1);
     }
@@ -310,7 +312,8 @@
     carGroup.add(new THREE.Mesh(p.geometry(), paintMat));
     // the rest: the floor mat, a handrail, the lamp, the top frame and a little display over the door
     t.box(3.0, 0.04, 2.6, '#c9a676', 0, 0, 0);
-    t.box(2.4, 0.03, 1.8, '#e0bf8a', 0.15, 0.04, 0);
+    t.box(2.4, 0.03, 1.3, '#e0bf8a', 0.1, 0.04, 0.35);
+    t.box(3.0, STEP, 0.84, '#c9a676', 0, 0.02, -0.88); t.box(2.84, 0.03, 0.7, '#e0bf8a', 0, STEP + 0.02, -0.9);     // the step
     t.box(2.6, 0.07, 0.07, '#d9b57f', 0, 0.95, -1.22); t.box(0.07, 0.07, 2.2, '#d9b57f', 1.42, 0.95, 0);
     t.cyl(0.5, 0.6, 0.06, 12, '#fff7dc', 0, 2.68, 0);
     t.box(3.3, 0.08, 0.1, '#a99bc4', 0, 2.95, 1.42);
@@ -388,12 +391,16 @@
   W.doors = function (open) {
     return new Promise((resolve) => {
       const f = car.floor;
-      if (doorAnim && doorAnim.done) doorAnim.done();
+      if (doorAnim) {
+        if (doorAnim.f !== f) { doorOpen[doorAnim.f] = doorAnim.to; setDoorMatrix(doorAnim.f); }     // never left half open
+        doorAnim.done();
+      }
       doorAnim = { f, to: open ? 1 : 0, done: resolve };
       LL.sfx.door();
     });
   };
-  W.doorsOpen = () => doorOpen[car.floor] > 0.5;
+  // (open, or opening right now)
+  W.doorsOpen = () => doorAnim && doorAnim.f === car.floor ? doorAnim.to > 0 || doorOpen[car.floor] > 0.5 : doorOpen[car.floor] > 0.5;
   function updateDoors(dt) {
     if (!doorAnim) return;
     const f = doorAnim.f, o = doorOpen[f], step = dt * 1.6;
@@ -507,7 +514,7 @@
   function syncPerson(p) {
     const hop = p.hopT > 0 ? Math.sin((1 - p.hopT) * Math.PI) * p.hopH : 0;
     const bob = p.path ? Math.abs(Math.sin(p.walkT * 9)) * 0.06 : 0;
-    p.mesh.position.set(p.x, (p.inCar ? car.y - car.bounce * 0.05 + 0.04 : p.y) + hop + bob, p.z);
+    p.mesh.position.set(p.x, (p.inCar ? car.y - car.bounce * 0.05 + 0.04 + stepUp(p.z) : p.y) + hop + bob, p.z);
     p.mesh.rotation.set(0, p.ry, p.path ? Math.sin(p.walkT * 9) * 0.06 : 0);
     const s = p.scale;
     p.mesh.scale.set(s, s * (p.hopT > 0.85 ? 0.92 : 1), s);
@@ -537,7 +544,7 @@
     out.x = (tmpV.x + 1) / 2 * innerWidth; out.y = (1 - tmpV.y) / 2 * innerHeight; out.behind = tmpV.z > 1;
     return out;
   };
-  W.headY = (p) => (p.inCar ? car.y : p.y) + (p.look.kid ? 1.25 : 1.55) * p.scale;
+  W.headY = (p) => (p.inCar ? car.y + stepUp(p.z) : p.y) + (p.look.kid ? 1.25 : 1.55) * p.scale;
 
   // ---------- the day: a gentle cycle (6 minutes, about 30 s of night) ----------
   // phase 0..1: morning, midday, afternoon, evening (0.72-0.82), night (0.82-0.92), dawn. The hub's last minute eases
@@ -581,7 +588,7 @@
     W.amb.intensity = 0.78 - 0.26 * night; W.amb.color.set(0xfff7e8).lerp(cA.set('#a4aef0'), night);
     W.sun.intensity = 0.62 - 0.36 * night;
     W.cloudMat.emissiveIntensity = 0.4 - 0.35 * night;
-    starMat.opacity = night;
+    starMat.opacity = night; stars.visible = night > 0.01;
     // the sun crosses the sky in the day, the moon at night
     const sa = LL.clamp(t / 0.8, 0, 1) * Math.PI;
     sunM.position.set(-70 + 140 * (sa / Math.PI), 20 + Math.sin(sa) * 45, -105); sunM.visible = night < 0.6 && t < 0.82;
@@ -599,18 +606,19 @@
   const want = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
   // the camera stands a little above and to one side: the left for the whole building, the right for the lift (so
   // the shaft's wall never hides anyone standing in the lift, and the landing shows past it)
-  const PITCH = 0.12, right = new THREE.Vector3();
+  const right = new THREE.Vector3();
   function frameWant() {
     const YAW = W.view === 'home' ? -0.24 : 0.2;
+    const PITCH = LL.ui.cardUp() ? 0.24 : 0.12;          // (a question: a little more from above, over the front row)
     right.set(Math.cos(YAW), 0, -Math.sin(YAW));
-    const fr = (LL.ui && LL.ui.free) ? LL.ui.free() : { x0: 0, y0: 0, x1: innerWidth, y1: innerHeight };
+    const fr = LL.ui.free();
     const fw = Math.max(80, fr.x1 - fr.x0), fh = Math.max(80, fr.y1 - fr.y0);
     let rx0, rx1, ry0, ry1;
-    const cy = car.y, asking = !!(LL.ui && LL.ui.cardUp && LL.ui.cardUp());
+    const cy = car.y, asking = LL.ui.cardUp();
     if (W.view === 'home') { rx0 = X0 - 1; rx1 = X1 + 1; ry0 = -0.5; ry1 = NF * FH + 3.5; }
     else if (W.view === 'shop') { rx0 = CX - 2.6; rx1 = CX + 2.6; ry0 = cy - 0.7; ry1 = cy + 3.5; }
     // a question is on: closer, so the people to count are big and clear above the card
-    else if (asking) { rx0 = fw < fh * 1.4 ? 0.1 : -1.4; rx1 = SH1 + 0.3; ry0 = cy - 0.35; ry1 = cy + 3.1; }
+    else if (asking) { rx0 = fw < fh * 1.4 ? 0.1 : -1.4; rx1 = SH1 + 0.3; ry0 = cy - (fh < 220 ? 0.15 : 0.35); ry1 = cy + (fh < 220 ? 2.7 : 3.1); }
     else if (fw < fh) { rx0 = -2.6; rx1 = SH1 + 0.4; ry0 = cy - 0.8; ry1 = cy + FH + 0.5; }   // upright: the queue and the lift
     else { rx0 = -4.3; rx1 = SH1 + 1.3; ry0 = cy - 0.8; ry1 = cy + FH + 0.5; }
     const k = Math.min(fw / (rx1 - rx0), fh / (ry1 - ry0));             // pixels per unit
@@ -620,6 +628,7 @@
     want.look.set(cx, cyy, 0).addScaledVector(right, -dx / k);
     want.look.y += dy / k;
     want.pos.set(want.look.x + Math.sin(YAW) * d * Math.cos(PITCH), want.look.y + Math.sin(PITCH) * d, Math.cos(YAW) * d * Math.cos(PITCH));
+    want.pos.y = Math.max(1.5, want.pos.y);                             // never under the grass (the shop on a phone held upright)
   }
   W.snapCamera = () => { frameWant(); cam.pos.copy(want.pos); cam.look.copy(want.look); cam.ready = true; applyCam(); };
   function applyCam() { camera.position.copy(cam.pos); camera.lookAt(cam.look); }

@@ -80,6 +80,7 @@
   .llu-bub::after { content: ''; position: absolute; left: 50%; bottom: -9px; margin-left: -6px; border: 6px solid transparent; border-top: 7px solid var(--c, #b9a6d6); border-bottom: 0; }
   .llu-bub.mark { background: #ff6b5c; color: #fff; box-shadow: 0 3px 0 #c84a3c; }
   .llu-bub.mark::after { display: none; }
+  html.short .llu-bub.mark { min-width: 26px; height: 26px; line-height: 26px; font-size: 19px; padding: 0 4px; }
   .llu-bub.big { min-width: 44px; height: 44px; line-height: 44px; font-size: 30px; border-radius: 22px; }
   /* home screen */
   .llu-home { position: absolute; inset: 0; pointer-events: none; z-index: 12; }
@@ -177,8 +178,16 @@
   .lls-tab { width: auto; min-width: 74px; height: 70px; padding: 4px 8px; font-size: 13px; }
   .lls.low .lls-tab { flex: 1 1 0; min-width: 0; padding: 4px 2px; }
   .narrow .lls.low .lls-tabs { gap: 5px; } .narrow .lls.low .lls-tab { font-size: 11.5px; letter-spacing: -.2px; }
+  .lls-tab canvas { width: auto; height: 62%; aspect-ratio: 1; }
+  /* phones held upright: a taller panel and smaller parts, so a whole row of things shows */
+  .narrow .lls.low { height: 58%; gap: 6px; } .narrow .lls-head { gap: 8px; } .narrow .lls-head h2 { font-size: 26px; }
+  .narrow .lls-go { height: var(--bh); padding: 0 14px 0 8px; gap: 4px; font-size: 21px; } .narrow .lls-go svg { width: 24px; height: 24px; }
+  .narrow .lls.low .lls-tab { height: 60px; } .narrow .lls-item { height: 106px; } .narrow .lls-item canvas { width: 60px; height: 60px; }
+  .narrow .lls-grid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+  .narrow .lls-prev { padding: 0; } .narrow .lls-prev .llu-fb { --fb: 42px; }
+  .lls-item { box-shadow: inset 0 0 0 2px rgba(217,181,127,.4), inset -3px -4px 0 rgba(217,181,127,.45), 0 4px 0 rgba(120,80,40,.15); }
   .lls-tab.on { background: #8e62c8; color: #fff; box-shadow: inset -3px -4px 0 rgba(0,0,0,.18), 0 4px 0 #6f47a8; }
-  .lls-grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px; align-content: start; padding: 8px 4px 4px; }
+  .lls-grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px; align-content: start; padding: 10px 8px 14px 4px; }
   .lls-item { position: relative; height: 122px; width: auto; font-size: 15px; gap: 4px; }
   .lls-item canvas { width: 72px; height: 72px; }
   .lls-item .price { position: absolute; right: -6px; top: -8px; display: flex; align-items: center; gap: 2px; background: #ffd45c; color: #3a2a3c; border-radius: 12px; padding: 2px 8px 2px 3px; font: 700 16px/1 ${FONT}; box-shadow: 0 2px 0 #d98700; }
@@ -187,12 +196,16 @@
   .lls-item.on::after { content: ''; position: absolute; right: 6px; top: 6px; width: 22px; height: 22px; border-radius: 50%; background: #19a79b url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/80% no-repeat; }
   .lls-item.trying { box-shadow: inset 0 0 0 4px #ffb81f, 0 0 0 4px #ffd45c, 0 4px 0 rgba(120,80,40,.15); animation: llu-try 1s ease-in-out infinite alternate; }
   @keyframes llu-try { to { transform: scale(1.05); } }
-  .lls-item .again { position: absolute; left: 50%; top: -14px; transform: translateX(-50%); background: #5cb85c; color: #fff; border-radius: 10px; padding: 3px 8px; font: 700 13px/1.1 ${FONT}; white-space: nowrap; box-shadow: 0 2px 0 #3f913f; }
+  .lls-item .again { position: absolute; left: 50%; bottom: -11px; transform: translateX(-50%); background: #5cb85c; color: #fff; border-radius: 10px; padding: 3px 8px; font: 700 13px/1.1 ${FONT}; white-space: nowrap; box-shadow: 0 2px 0 #3f913f; }
   .lls-go { height: 64px; padding: 0 24px 0 16px; width: auto; flex-direction: row; gap: 8px; background: #5cb85c; color: #fff; font-size: 26px; text-shadow: 0 2px 0 #3f913f; box-shadow: inset -4px -5px 0 rgba(0,0,0,.12), 0 5px 0 #3f913f; }
   .lls-go svg { width: 30px; height: 30px; }
   .lls-prev { display: flex; gap: 10px; justify-content: center; padding: 4px; }
   .lls-prev .llu-fb { --fb: 58px; pointer-events: none; }
-  @media (max-height: 520px) { .lls-tab { height: 56px; min-width: 60px; } .lls-item { height: 100px; } .lls-item canvas { width: 56px; height: 56px; } .lls-head h2 { font-size: 26px; } .lls-go { height: 52px; font-size: 22px; } }
+  @media (min-width: 740px) and (min-height: 700px) { .lls-grid { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 16px; } .lls-item { height: 142px; font-size: 18px; } .lls-item canvas { width: 86px; height: 86px; } }
+  @media (max-height: 520px) { .lls.side { width: 56%; gap: 4px; padding-bottom: 6px; } .lls-head { gap: 8px; } .lls-head h2 { font-size: 24px; } .lls-go { height: 52px; font-size: 21px; padding: 0 14px 0 8px; gap: 4px; } .lls-go svg { width: 24px; height: 24px; }
+    .lls-tabs { gap: 5px; padding-bottom: 6px; } .lls-tab { height: 54px; flex: 1 1 0; min-width: 0; padding: 3px 1px; font-size: 11.5px; letter-spacing: -.2px; } .lls-prev { padding: 0; } .lls-prev .llu-fb { --fb: 38px; }
+    .lls-grid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 12px 10px; } .lls-item { height: 92px; } .lls-item canvas { width: 50px; height: 50px; } }
+  @media (max-height: 520px) and (max-width: 720px), (max-width: 350px) { .lls-head h2 { visibility: hidden; width: 0; margin-left: 0; } }
   `);
 
   // ---------- pictures (paper-cut SVG and canvas) ----------
@@ -245,10 +258,11 @@
     L.small = Math.min(w, h) < 520;
     L.narrow = w < 560;
     document.documentElement.classList.toggle('narrow', L.narrow);
+    document.documentElement.classList.toggle('short', h < 560 && w > h);
     L.bh = L.narrow ? 50 : L.small ? 54 : 66;
     L.top = s.t + L.bh + (L.narrow ? 40 : 10);
     L.short = h < 560 && w > h;
-    L.tall = w < 640 && h > w;
+    L.tall = h > w && w < 1100;
     L.grid = L.short;
     const dh = L.small ? 34 : 44, gap = L.small ? 6 : 8;
     let fb;
@@ -271,7 +285,7 @@
       homeEl.style.setProperty('--tf', LL.clamp(Math.min(w * 0.11, h * 0.12), 40, 100) + 'px');
       homeEl.style.setProperty('--pb', (L.small ? 72 : 92) + 'px');
     }
-    if (card) placeCard(card);
+    if (card) { tuck(); placeCard(card); G.cardResized(); }         // (the screen was turned with a question on)
     if (shopEl) layoutShop();
   };
   U.cardClass = () => (L.tall ? 'tall' : L.short ? 'short' : '');
@@ -281,9 +295,14 @@
   function placeCard(c) {
     c.classList.toggle('tall', L.tall); c.classList.toggle('short', L.short);
     const st = c.style;
-    if (L.tall) { const cell = LL.clamp((L.w - L.s.l - L.s.r - 90) / 6.2, 34, 56); st.setProperty('--cell', cell + 'px'); st.setProperty('--btn', LL.clamp(cell * 1.45, 60, 86) + 'px'); st.setProperty('--pip', cell * 1.5 + 'px'); }
+    if (L.tall) { const cell = LL.clamp((L.w - L.s.l - L.s.r - 90) / 6.2, 34, L.w < 640 ? 56 : 66); st.setProperty('--cell', cell + 'px'); st.setProperty('--btn', LL.clamp(cell * 1.45, 60, 96) + 'px'); st.setProperty('--pip', cell * 1.5 + 'px'); }
     else if (L.short) { st.setProperty('--cell', '34px'); st.setProperty('--btn', '58px'); st.setProperty('--pip', '50px'); }
-    else { const cell = L.w < 1000 ? 46 : 52; st.setProperty('--cell', cell + 'px'); st.setProperty('--btn', (cell + 32) + 'px'); st.setProperty('--pip', (cell * 1.6) + 'px'); }
+    else {
+      for (let cell = L.w < 1000 ? 46 : 52; cell >= 34; cell -= 4) {        // (smaller until it fits beside the panel)
+        st.setProperty('--cell', cell + 'px'); st.setProperty('--btn', (cell + 32) + 'px'); st.setProperty('--pip', (cell * 1.6) + 'px');
+        if (c.offsetWidth <= L.panel.x0 - L.s.l - 12) break;
+      }
+    }
     if (!L.tall) {
       // centred in the room left of the panel
       st.setProperty('--qx', ((L.s.l + L.panel.x0) / 2) + 'px'); st.setProperty('--qtx', '-50%');
@@ -293,18 +312,19 @@
   U.cardChanged = function (c) {
     card = c;
     if (c) placeCard(c);
-    L.tuck = !!c && L.tall;
-    if (panelEl) panelEl.classList.toggle('tuck', L.tuck);
+    tuck();
   };
+  function tuck() { L.tuck = !!card && L.tall; if (panelEl) panelEl.classList.toggle('tuck', L.tuck); }
   // The part of the screen the 3D view should use (the camera fits its subject into it: world.js)
   const box = { x0: 0, y0: 0, x1: 0, y1: 0 };      // (one object, reused every frame)
   const setBox = (x0, y0, x1, y1) => { box.x0 = x0; box.y0 = y0; box.x1 = x1; box.y1 = y1; return box; };
   U.free = function () {
     if (mode === 'home') return setBox(L.s.l, homeTitleBottom(), L.w - L.s.r, L.h - L.s.b - (L.small ? 92 : 118));
     if (mode === 'shop' && shopEl) {
-      if (shopEl.classList.contains('side')) return setBox(L.s.l, L.top, L.w * 0.48 - 10, L.h - L.s.b);
-      return setBox(L.s.l, L.top, L.w - L.s.r, L.h * 0.48 - 10);
+      if (shopEl.classList.contains('side')) return setBox(L.s.l, L.s.t, L.shopX - 10, L.h - L.s.b);
+      return setBox(L.s.l, L.s.t, L.w - L.s.r, L.shopY - 10);
     }
+    if (mode === 'night') return setBox(0, 0, L.w, L.h);
     const x1 = L.tuck ? L.w - L.s.r : L.panel.x0 - 8;
     let y1 = L.h - L.s.b;
     if (card) y1 = cardTop - 6;
@@ -454,14 +474,15 @@
       if (txt == null) continue;
       seen.add(p);
       let b = bubs.get(p);
-      if (!b) { b = LL.el('div', 'llu-bub', bubLayer); bubs.set(p, b); b._t = ''; b._c = ''; }
+      if (!b) { b = LL.el('div', 'llu-bub', bubLayer); bubs.set(p, b); b._t = ''; b._c = null; b._x = b._y = NaN; b._b = false; }
       let measure = false;
       if (b._t !== txt) { b.textContent = txt; b._t = txt; measure = true; }
       if (b._c !== cls) { b.className = 'llu-bub ' + cls; b._c = cls; measure = true; if (cls !== 'mark') b.style.setProperty('--c', W.doorColor(+txt || 1)); }
       if (measure) { b._w = b.offsetWidth; b._h = b.offsetHeight; }       // (measured only when it changes)
       W.project(p.mesh.position.x, W.headY(p) + 0.18, p.mesh.position.z, proj);
-      b.style.transform = `translate(${Math.round(proj.x - b._w / 2)}px, ${Math.round(proj.y - b._h - 8)}px)`;
-      b.style.display = proj.behind ? 'none' : '';
+      const bx = Math.round(proj.x - b._w / 2), by = Math.round(proj.y - b._h - 8);
+      if (bx !== b._x || by !== b._y) { b._x = bx; b._y = by; b.style.transform = `translate(${bx}px, ${by}px)`; }
+      if (proj.behind !== b._b) { b._b = proj.behind; b.style.display = proj.behind ? 'none' : ''; }
     }
     for (const [p, b] of bubs) if (!seen.has(p)) { b.remove(); bubs.delete(p); }
   }
@@ -532,7 +553,7 @@
   };
   U.toast = function (html, ms = 1400) { const t = LL.el('div', 'llu-toast', U.root, html); LL.later(ms, () => t.remove()); return t; };
   U.coinTarget = () => (mode === 'shop' ? document.querySelector('.lls .llu-coins canvas') : coinsEl.querySelector('canvas'));
-  U.hideAll = function () { if (closeAsk) closeAsk(); hud.classList.add('off'); panelEl.classList.add('off'); homeEl.classList.add('off'); if (shopEl) U.closeShop(true); };
+  U.hideAll = function () { if (closeAsk) closeAsk(); hud.classList.add('off'); panelEl.classList.add('off'); homeEl.classList.add('off'); if (shopEl) U.closeShop(true); mode = 'night'; };
 
   // ---------- goodnight overlay ----------
   let nightEl = null;
@@ -660,7 +681,7 @@
     drawShop();
     say(LL.callum ? 'The shop! Everything is free for you! Tap to choose!' : 'The shop! Tap a thing to try it on!');
   };
-  function layoutShop() { if (!shopEl) return; const side = L.w > L.h * 1.05; shopEl.classList.toggle('side', side); shopEl.classList.toggle('low', !side); }
+  function layoutShop() { if (!shopEl) return; const side = L.w > L.h * 1.05; shopEl.classList.toggle('side', side); shopEl.classList.toggle('low', !side); L.shopX = shopEl.offsetLeft; L.shopY = shopEl.offsetTop; }
   U.closeShop = function (quiet) {
     if (!shopEl) return;
     shopEl.remove(); shopEl = null; trying = null;

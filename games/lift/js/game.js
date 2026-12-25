@@ -204,6 +204,7 @@
     }
     G.saved = going;
     hideQuestion();
+    if (tripBanner) { tripBanner.close(); tripBanner = null; }
     LL.ui.panelGlow(null); LL.ui.panelTarget(null);
     for (const p of G.waiting.slice()) p.remove();
     G.waiting = [];
@@ -264,8 +265,8 @@
     G.callLine = line;
     if (st.read && st.speaker) { const p = G.riders.find((r) => r.token === st.speaker || r === st.speaker.rider); if (p) p.hop(0.3); }
     if (there) {
-      say(`Here we are! Floor ${f}!`);
-      do await wait(300); while (alive() && W.car.moving);
+      await say(`Here we are! Floor ${f}!`);
+      while (alive() && W.car.moving) await wait(150);
     } else {
       say(line);
       nag((n) => {
@@ -311,7 +312,7 @@
     }
     if (G.phase === 'idle' && !G.trip && !LL.bedtime && !W.car.moving && f !== W.car.floor) {   // free ride before a trip
       LL.sfx.press(); LL.ui.panelTarget(f);
-      const go = async () => { if (W.doorsOpen()) await W.doors(false); await W.moveTo(f); LL.sfx.bell(); LL.ui.panelTarget(null); if (f === W.CAT_FLOOR) W.catHop(); };
+      const go = async () => { if (W.doorsOpen()) await W.doors(false); await W.moveTo(f); if (G.trip || LL.bedtime || W.car.floor !== f) return; LL.sfx.bell(); LL.ui.panelTarget(null); if (f === W.CAT_FLOOR) W.catHop(); };
       go();
       return true;
     }
@@ -430,6 +431,7 @@
     return alive();
   }
   // The trip is done: a banner, the trip's coins, and (every 5 trips) a trophy. Then the next trip.
+  let tripBanner = null;
   async function tripDone(trip, alive) {
     G.phase = 'done';
     if (W.doorsOpen()) W.doors(false);
@@ -438,11 +440,11 @@
     LL.saveNow();
     LL.emit('trip:done', { trips: LL.save.trips });
     const n = LL.save.trips, trophy = n % 5 === 0;
-    const banner = LL.ui.tripBanner(n, COINS_TRIP);
+    const banner = tripBanner = LL.ui.tripBanner(n, COINS_TRIP);
     await say(trophy ? `Trip done! You won a trophy! ${n} trips!` : LL.pick(['Trip done! Well done!', 'Trip done! Super lift driving!', 'Hooray! Trip done!']));
     if (!trophy && alive() && n % 5 === 4) await say('One more trip for a trophy!', { queue: true });
     await wait(900);
-    if (banner) banner.close();
+    banner.close();
     if (!alive()) return;
     G.trip = null; G.phase = 'idle';
     LL.emit('trip:end');
@@ -534,12 +536,15 @@
   .llq.callum .llq-sum { min-height: 0; }
   .llq-coin { position: fixed; left: 0; top: 0; width: 40px; height: 40px; z-index: 40; pointer-events: none; }
   /* narrow screens (a phone held upright): the ten-frame on top, the sum and the answers under it */
-  .llq.tall { flex-direction: column; align-items: center; gap: 6px; padding: 8px 12px 12px; left: var(--sl); right: var(--sr); transform: none; }
+  .llq.tall { flex-direction: column; align-items: center; gap: 6px; padding: 8px 12px 12px; left: var(--sl); right: var(--sr); transform: none;
+    box-sizing: border-box; width: min(100vw - var(--sl) - var(--sr), 540px); margin: 0 auto; }
   .llq.tall .llq-side { gap: 6px; }
   .llq.tall .llq-sum { min-height: 60px; font-size: 38px; }
   .llq.tall .llq-term b { height: 46px; line-height: 48px; }
   .llq.tall .llq-term.ans b { line-height: 40px; }
   .llq.tall .llq-dots { grid-template-columns: repeat(5, 18px); } .llq.tall .llq-dots i { width: 18px; height: 22px; }
+  html.narrow .llq.tall .llq-dots { grid-template-columns: repeat(5, 13px); gap: 2px; } html.narrow .llq.tall .llq-dots i { width: 13px; height: 17px; }
+  html.narrow .llq.tall .llq-sum { gap: 4px; min-height: 56px; }
   .llq.short { padding: 6px 12px 8px; gap: 12px; }
   .llq.short .llq-sum { min-height: 0; font-size: 34px; } .llq.short .llq-term b { height: 42px; line-height: 44px; }
   .llq.short .llq-term.ans b { line-height: 36px; } .llq.short .llq-dots { display: none; } .llq.short .llq-side { gap: 6px; }
@@ -578,7 +583,7 @@
     const row = LL.el('div', 'llq-row', side), ask = LL.el('div', 'llq-ask', row);
     const sayBtn = LL.el('button', 'llq-say', row, SPEAKER);
     sayBtn.setAttribute('aria-label', 'Say it again');
-    LL.tap(sayBtn, () => { if (G.phase === 'question' && !G.teaching && !q.done) { seq++; say(G.sentence(q)); } });
+    LL.tap(sayBtn, () => { if (G.phase === 'question' && !G.teaching && !q.done) { seq++; wake(); say(G.sentence(q)); } });
     if (q.callum) card.classList.add('callum');
     btnEls = q.choices.map((v) => {
       const b = LL.el('button', 'llq-btn', ask, q.callum ? `${v}<span class="llq-bdots">${'<i></i>'.repeat(v)}</span>` : String(v));
@@ -622,13 +627,17 @@
     b.textContent = String(num); b.classList.toggle('big', !!big);
   }
   function clearCounting() { tapped = []; cells.forEach((c) => { c.classList.remove('lit'); const b = c.querySelector('.num'); if (b) b.remove(); }); clearMarks(); }
-  // Pip hops over cell i (null: back to the corner)
-  function pipTo(i, close) {
+  let pipAt = null;
+  G.cardResized = () => pipTo(pipAt);
+  // Pip hops to cell i (null: back to the corner)
+  function pipTo(i) {
     if (!pipEl || !frame) return;
+    pipAt = i;
     if (i == null) { pipEl.style.transform = `translate(${frame.offsetWidth - pipEl.offsetWidth * 0.45}px, ${-pipEl.offsetHeight * 0.2}px)`; }
     else {
       const c = cells[i]; if (!c) return;
-      pipEl.style.transform = `translate(${c.offsetLeft + c.offsetWidth / 2 - pipEl.offsetWidth / 2 + 8}px, ${c.offsetTop - pipEl.offsetHeight * (close ? 0.42 : 0.62) + 8}px)`;
+      // (just right of the cell, so the person and the number being counted stay in view)
+      pipEl.style.transform = `translate(${c.offsetLeft + c.offsetWidth * 0.8}px, ${c.offsetTop + c.offsetHeight - pipEl.offsetHeight * 0.94}px)`;
     }
     pipEl.classList.remove('hop'); void pipEl.offsetWidth; pipEl.classList.add('hop');
   }
@@ -679,7 +688,7 @@
     tapped.push(i);
     light(i, true); badge(i, tapped.length); mark(i, tapped.length);
     LL.sfx.tick();
-    seq++; say(String(tapped.length));
+    seq++; wake(); say(String(tapped.length));
     const q = G.question;
     if (q) litSum(q.kind === 'add' && i >= q.n ? 'n2' : 'n1');
     if (card && card.classList.contains('counting')) {
@@ -719,7 +728,7 @@
       showSum('n1', 'n2', 'ask'); litSum(null); fillSum(q.answer);
       const coins = flyCoins(btn, COINS_STOP);
       await Promise.all([say(`Yes! ${sumWords(q)} ${praise()}`), wait(1400), coins]);
-      LL.saveNow();
+      if (G.question !== q || !card) return;                          // (went Home meanwhile)
       hideQuestion();
       if (q.onRight) q.onRight();
     } else {
@@ -742,7 +751,11 @@
     pipTo(first >= 0 ? first : null);
     if (pipEl) pipEl.classList.add('talk');
     await say("Let's count together! Tap each person and count.");
-    if (s !== seq || !card) return;
+    if (s === seq) wake();
+  }
+  // The buttons work again after Pip's invitation, also when the child cuts it short by counting or asking again.
+  function wake() {
+    if (!card || G.teaching || G.phase !== 'question' || (G.question && G.question.done)) return;
     if (pipEl) pipEl.classList.remove('talk');
     card.classList.remove('wait');
   }
@@ -751,7 +764,7 @@
   function flyCoins(fromEl, n) {
     return new Promise((resolve) => {
       let added = false;
-      const add = () => { if (added) return; added = true; LL.save.coins += n; LL.emit('coins:changed', LL.save.coins); if (G.trip) G.trip.coins += n; resolve(); };
+      const add = () => { if (added) return; added = true; LL.save.coins += n; LL.saveNow(); LL.emit('coins:changed', LL.save.coins); if (G.trip) G.trip.coins += n; resolve(); };
       const safety = LL.later(1800, add);
       const target = LL.ui.coinTarget();
       const r0 = fromEl.getBoundingClientRect(), r1 = target ? target.getBoundingClientRect() : { left: 20, top: 20, width: 40, height: 40 };
@@ -795,7 +808,7 @@
       await Promise.all([say(String(num)), wait(700)]);
       return ok();
     };
-    const quiz = (i) => { pipTo(i, true); light(i, true); badge(i, '?', true); clearMarks(); };
+    const quiz = (i) => { pipTo(i); light(i, true); badge(i, '?', true); clearMarks(); };
     const n = q.n, k = q.k, a = q.answer, full = mode !== 'wrong';
     const run = async () => {
       if (q.callum) {
@@ -859,7 +872,7 @@
     clearCounting();
     // (a filled-in answer from the walk-through goes back to "?", so the child still answers)
     const t = sumEl && [...sumEl.children].find((x) => x.dataset.part === 'ans'); if (t) { t.classList.remove('filled'); t.firstChild.textContent = '?'; }
-    if (quizCell >= 0) { light(quizCell, true); badge(quizCell, '?', true); pipTo(quizCell, true); }
+    if (quizCell >= 0) { light(quizCell, true); badge(quizCell, '?', true); pipTo(quizCell); }
     else pipTo(null);
   }
   async function finishTeach(q) {
@@ -877,7 +890,10 @@
   // ---------- goodnight helpers (main.js) ----------
   // Everyone still waiting walks home; the people in the lift get out on floor 1 (called once the lift is there).
   G.sendWaitingHome = function () {
-    for (const p of G.waiting.slice()) p.walk([{ x: W.DOOR_X + 0.3, z: -0.4 }, { x: W.DOOR_X, z: -1.25 }], 2.6).then(() => p.remove());
+    for (const p of G.waiting) {
+      if (p.spawnT) { LL.cancelLater(p.spawnT); p.remove(); continue; }     // (not out of their door yet)
+      p.walk([{ x: W.DOOR_X + 0.3, z: -0.4 }, { x: W.DOOR_X, z: -1.25 }], 2.6).then(() => p.remove());
+    }
     G.waiting = [];
   };
   G.allOut = async function () { const n = G.riders.length; if (n) await alightN(n, null, 1, 350); };

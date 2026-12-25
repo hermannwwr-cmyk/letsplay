@@ -66,7 +66,7 @@
     requestAnimationFrame(frame);
     if (LL.HUB) hubSetup();
     // the hub takes the frame away: give the graphics memory back at once (older iPads keep it for a while otherwise)
-    if (LL.HUB) addEventListener('pagehide', () => { try { renderer.dispose(); renderer.forceContextLoss(); } catch (e) { /* going anyway */ } });
+    if (LL.HUB) addEventListener('pagehide', (e) => { if (e.persisted) return; try { renderer.dispose(); renderer.forceContextLoss(); } catch (e) { /* going anyway */ } });
   }
 
   // Smooth on older iPads (the same as Little Bus Captain): when frames keep coming slowly the game draws at a slightly
@@ -81,15 +81,16 @@
     const s = ms / 1000;
     slowT = ema > 25 ? slowT + s : Math.max(0, slowT - s);
     fastT = ema < 14 ? fastT + s : 0;
-    if (slowT > 3 && dprStep < DPR_STEPS.length - 1 && DPR_STEPS[dprStep + 1] < deviceDpr()) { dprStep++; changed(); }
+    const lower = DPR_STEPS.findIndex((v, i) => i > dprStep && v < deviceDpr());
+    if (slowT > 3 && lower > 0) { dprStep = lower; changed(); }
     else if (fastT > 25 && dprStep > 0 && ups < 2) { dprStep--; ups++; changed(); }
-    function changed() { slowT = fastT = 0; ema = 16.7; warm = 1; resize(); }
+    function changed() { slowT = fastT = 0; ema = 16.7; warm = 1; setDpr(); }
   }
 
+  function setDpr() { const dpr = Math.min(deviceDpr(), DPR_STEPS[dprStep]); if (renderer.getPixelRatio() !== dpr) renderer.setPixelRatio(dpr); }
   function resize() {
     const w = innerWidth, h = innerHeight, aspect = w / Math.max(1, h);
-    const dpr = Math.min(deviceDpr(), DPR_STEPS[dprStep]);
-    if (renderer.getPixelRatio() !== dpr) renderer.setPixelRatio(dpr);
+    setDpr();
     renderer.setSize(w, h);
     camera.aspect = aspect;
     camera.fov = aspect < 1 ? 46 : 36;
@@ -133,14 +134,14 @@
   async function goodnight() {
     if (LL.bedtime) return;
     LL.bedtime = true;
-    safe(() => G.stop(true));             // the people in the lift stay for the ride down
     safe(() => G.sendWaitingHome());
+    safe(() => G.stop(true));             // the people in the lift stay for the ride down
     safe(() => U.hideAll());
     LL.music.stop();
     W.view = 'play';
     W.setNightHold(1);
     LL.say('Time for bed, little lift!', { queue: true });
-    for (let i = 0; i < 40 && W.car.moving; i++) await LL.wait(100);
+    for (let i = 0; i < 80 && W.car.moving; i++) await LL.wait(100);
     if (W.doorsOpen()) await W.doors(false);
     if (W.car.floor !== 1) await W.moveTo(1);
     LL.sfx.bell();
