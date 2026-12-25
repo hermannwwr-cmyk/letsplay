@@ -66,7 +66,7 @@
     requestAnimationFrame(frame);
     if (LL.HUB) hubSetup();
     // the hub takes the frame away: give the graphics memory back at once (older iPads keep it for a while otherwise)
-    if (LL.HUB) addEventListener('pagehide', (e) => { if (e.persisted) return; try { renderer.dispose(); renderer.forceContextLoss(); } catch (e) { /* going anyway */ } });
+    if (LL.HUB) addEventListener('pagehide', (e) => { if (e.persisted) return; try { renderer.dispose(); renderer.forceContextLoss(); } catch (err) { /* going anyway */ } });
   }
 
   // Smooth on older iPads (the same as Little Bus Captain): when frames keep coming slowly the game draws at a slightly
