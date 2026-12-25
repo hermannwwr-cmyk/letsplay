@@ -1310,15 +1310,19 @@
   };
   U.toast = function (html, ms = 1400) { const t = BB.el('div', 'bbu-toast', U.root, html); BB.later(ms, () => t.remove()); return t; };
   U.coins = function (n) { const t = U.toast(`+${n}`); t.prepend(picCanvas('coin', 64)); BB.sfx.coin(); };
+  // (U.confettiDone(): resolves once every piece has fallen and gone, e.g. before the goodnight's night, jobs.js)
+  let confettiLive = 0, confettiWait = [];
   U.confetti = function (share = 1) {
     const cols = [P.coral, P.honey, P.teal, P.berry, P.leaf, P.rose];
     for (let i = 0; i < Math.round(40 * share); i++) {
       const c = BB.el('div', 'bbu-confetti' + (BB.xmas && i % 3 ? (i % 3 === 1 ? ' flake' : ' star') : ''), U.root);
       c.style.left = Math.random() * 100 + 'vw'; c.style.background = cols[i % cols.length];
       c.style.animationDuration = (1.8 + Math.random() * 1.6) + 's'; c.style.animationDelay = Math.random() * 0.5 + 's';
-      BB.later(4200, () => c.remove());
+      confettiLive++;
+      BB.later(4200, () => { c.remove(); if (--confettiLive <= 0) { confettiLive = 0; const w = confettiWait; confettiWait = []; w.forEach((r) => r()); } });
     }
   };
+  U.confettiDone = () => (confettiLive > 0 ? new Promise((r) => confettiWait.push(r)) : Promise.resolve());
   // Fade to cream, run mid() while hidden, fade back, then end().
   U.fade = function (mid, end) {
     const f = BB.el('div', 'bbu-fade', U.root);

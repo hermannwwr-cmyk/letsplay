@@ -149,7 +149,8 @@
 
   // ---------- hub mode flow ----------
   const H = BB.hub;
-  let warned = false, warnPending = false, zeroT = 0, stopsSinceZero = 0;
+  let warned = false, warnPending = false, zeroT = 0, stopsSinceZero = 0, doneT = 0;
+  const DONE_CAP = 8;   // s: the longest the goodnight waits for the job-done moment once time is up (a safety net)
   const CALM = { idle: 1, done: 1, depot: 1, toDepot: 1, toPump: 1, bedtime: 1, home: 1 };   // (toPump: the drive to the fuel pump stops for bed)
   function hubSetup() {
     BB.on('hub:time', () => {
@@ -169,15 +170,20 @@
     const J = BB.jobs, ph = J.phase;
     // (the bus wash too: its pay card and the wash show finish first, then goodnight)
     // (and the job-done banner: a trophy is shown and said in full before the goodnight, never under the night)
-    const busy = (J.busy && J.busy()) || ph === 'question' || ph === 'stop' || ph === 'tow' || ph === 'done' || !!(BB.ui.washBusy && BB.ui.washBusy());
+    // (J.celebrating: the banner or its coins are still on screen, even after the phase moved on)
+    const showing = ph === 'done' || !!(J.celebrating && J.celebrating());
+    let busy = (J.busy && J.busy()) || ph === 'question' || ph === 'stop' || ph === 'tow' || showing || !!(BB.ui.washBusy && BB.ui.washBusy());
     // the last-minute warning waits for a calm moment between stops, never over a question or the counting
     if (warnPending && !H.timeUp() && !busy && !BB.depot.isOpen && !BB.ui.homeShown()) {
       warnPending = false;
       BB.ui.toast('🌙', 2600);
       BB.say('The bus is getting sleepy. Nearly time for bed!', { queue: true });
     }
-    if (!H.timeUp()) return;
+    if (!H.timeUp()) { doneT = 0; return; }
     zeroT += dt;
+    // the job-done moment never keeps the goodnight waiting for ever: after DONE_CAP s past zero it goes anyway
+    doneT = showing ? doneT + dt : 0;
+    if (showing && doneT > DONE_CAP && !(J.busy && J.busy())) busy = false;
     // time is up: finish the stop in progress, then goodnight (never in the middle of a question)
     const calm = CALM[ph] || ph === undefined || (ph === 'drive' && (stopsSinceZero > 0 || zeroT > 120));
     if (calm && !busy) goodnight();
@@ -190,6 +196,7 @@
     if (BB.net) safe(() => BB.net.goodnight());           // friends see the bus park and its lights go off
     const J = BB.jobs, B = BB.bus;
     J.phase = 'bedtime'; J.wantDepot = false;
+    safe(() => { if (J.endCelebration) J.endCelebration(); });   // (normally gone already: only after the safety cap)
     safe(() => { if (J.hideQuestion) J.hideQuestion(); });
     safe(() => { if (BB.depot.isOpen) BB.depot.close(); });
     safe(() => { B.stopAt(null); B.go(false); B.locked = true; });

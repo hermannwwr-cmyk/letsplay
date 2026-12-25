@@ -1802,10 +1802,33 @@
       BB.later(420 + (k - 1) * 120, () => BB.sfx.sparkle());
     } else BB.later(650, () => { BB.sfx.right(); BB.later(380, () => BB.sfx.sparkle()); });
   }
+  // The job-done moment on screen (the banner and its coins flying to the counter): `celeb` is set while any of it is
+  // still showing, and `celeb.gone` resolves once all of it has finished, so the goodnight never starts under it
+  // (jobDone waits for it, and then for the confetti to fall, once time is up; main.js counts it as busy, with a
+  // safety cap).
+  let celeb = null;
+  J.celebrating = () => !!celeb;
+  // the goodnight starting anyway (after the safety cap): take whatever is left off at once
+  J.endCelebration = function () {
+    const c = celeb; celeb = null;
+    document.querySelectorAll('.bbj, .bbq-coin, .bbu-confetti').forEach((e) => e.remove());
+    if (c) c.finish();
+  };
+  function startCeleb(parts) {
+    let finish;
+    const c = { gone: new Promise((r) => { finish = r; }) };
+    c.finish = finish;
+    Promise.all(parts).then(() => { if (celeb === c) celeb = null; finish(); });
+    celeb = c;
+    return c;
+  }
   // cash: the job's coins in all (shown); jobCoins: the job's own coins, which fly to the counter; calm: time is up
   // (the goodnight comes next: no wish card)
   function celebrateJob(cash, n, jobCoins, calm) {
     const root = (BB.ui && BB.ui.root) || document.body;
+    let bannerOut, coinsIn;
+    const parts = [new Promise((r) => { bannerOut = r; }), new Promise((r) => { coinsIn = r; })];
+    startCeleb(parts);
     const k = ((Math.max(1, n) - 1) % 5) + 1, goal = Math.ceil(Math.max(1, n) / 5) * 5;   // k: this job's place on the way (5 = the trophy)
     const hist = Array.isArray(BB.save.stamps) ? BB.save.stamps : [], now = hist[hist.length - 1] || BB.bus.type || 'bendy';
     const el = BB.el('div', 'bbj' + (k === 5 ? ' win' : ''), root);
@@ -1825,10 +1848,11 @@
     starDings(k);
     // the job's coins fly from the banner into the counter once the ticket is in (the counter shows them as they land)
     // (not when the counter is hidden: the goodnight has started, or the garage)
-    const landed = () => { if (BB.ui && BB.ui.coinsLanded) BB.ui.coinsLanded(); };
+    const landed = () => { if (BB.ui && BB.ui.coinsLanded) BB.ui.coinsLanded(); coinsIn(); };
     const counterOn = () => { const t = document.querySelector('.bbu-cash'); return !!(t && t.getBoundingClientRect().width > 0); };
     if (jobCoins > 0) BB.later(1000, () => { if (c.isConnected && counterOn() && !BB.bedtime) flyCoins(c, jobCoins, landed); else landed(); });
-    BB.later(k === 5 ? 3400 : 2700, () => { el.classList.add('out'); BB.later(450, () => el.remove()); });
+    else coinsIn();
+    BB.later(k === 5 ? 3400 : 2700, () => { el.classList.add('out'); BB.later(450, () => { el.remove(); bannerOut(); }); });
     if (calm) return null;
     let w = null; try { w = BB.depot.wish && BB.depot.wish(); } catch (e) { console.error(e); }
     if (!w) return null;
@@ -2206,8 +2230,17 @@
     // the wish takes
     const wishNews = () => { try { return BB.depot.wishNews ? BB.depot.wishNews('job') : null; } catch (e) { return null; } };
     const extra = () => trophy ? trophyLine(n) : (wish && wish.ready && wishNews()) || (n % 5 === 4 ? 'One more job for a trophy!' : wish && !wish.ready ? wish.line : null);
-    await Promise.all([say(doneLine(job)).then(() => { if (J.phase !== 'done' || BB.bedtime || (timeUp() && !trophy)) return null; const l = extra(); return l ? say(l) : null; }), wait((trophy ? 3400 : 2800) + (timeUp() ? 500 : 0))]);   // (time up: the banner has gone before the night comes)
+    const shown = celeb;
+    await Promise.all([say(doneLine(job)).then(() => { if (J.phase !== 'done' || BB.bedtime || (timeUp() && !trophy)) return null; const l = extra(); return l ? say(l) : null; }), wait(trophy ? 3400 : 2800)]);
     if (J.phase !== 'done' || BB.bedtime) return;
+    // Time is up (also when it ran out during the banner, even with a second to spare when it began): the goodnight
+    // comes only once the banner has gone, its coins have landed and the confetti (a trophy's too) has fallen (at most
+    // 8 s more; main.js has the same cap), so nothing of it is ever left under the night.
+    if (timeUp() && shown) {
+      await Promise.race([shown.gone.then(() => (BB.ui && BB.ui.confettiDone ? BB.ui.confettiDone() : null)), wait(8000)]);
+      if (J.phase !== 'done' || BB.bedtime) return;
+      if (celeb === shown) J.endCelebration();
+    }
     if (timeUp()) { bedtime(); return; }
     if (J.wantDepot) J.goDepot();
     else J.start();                        // (J.start goes to the fuel pump first when the tank is low)
