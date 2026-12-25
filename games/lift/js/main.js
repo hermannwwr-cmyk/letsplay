@@ -20,7 +20,6 @@
     const canvas = document.getElementById('c');
     try { renderer = new THREE.WebGLRenderer({ canvas, antialias: (window.devicePixelRatio || 1) < 2, powerPreference: 'high-performance' }); }
     catch (e) { fail('Oops! This device cannot draw the 3D lift.'); return; }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setClearColor(0xbfe6f7);
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(36, 1, 0.5, 400);
@@ -56,18 +55,41 @@
     let last = performance.now();
     function frame(now) {
       requestAnimationFrame(frame);
+      const raw = now - last;
       if (LL.held) { last = now; return; }
       const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
       last = now;
+      adaptQuality(raw);
       try { LL.update(dt); } catch (e) { console.error(e); }
       try { LL.render(); } catch (e) { console.error(e); }
     }
     requestAnimationFrame(frame);
     if (LL.HUB) hubSetup();
+    // the hub takes the frame away: give the graphics memory back at once (older iPads keep it for a while otherwise)
+    if (LL.HUB) addEventListener('pagehide', () => { try { renderer.dispose(); renderer.forceContextLoss(); } catch (e) { /* going anyway */ } });
+  }
+
+  // Smooth on older iPads (the same as Little Bus Captain): when frames keep coming slowly the game draws at a slightly
+  // lower resolution, and steps back up after a long smooth spell, twice at most so it never see-saws.
+  const DPR_STEPS = [2, 1.6, 1.3, 1];
+  let dprStep = 0, slowT = 0, fastT = 0, ema = 16.7, ups = 0, warm = 4;
+  const deviceDpr = () => Math.min(window.devicePixelRatio || 1, 2);
+  function adaptQuality(ms) {
+    if (ms < 0 || ms > 1000) { fastT = 0; return; }          // (held, hidden, or a long one-off pause)
+    if (warm > 0) { warm -= ms / 1000; return; }             // (the first seconds: shaders compiling)
+    ema += (Math.min(ms, 100) - ema) * 0.06;
+    const s = ms / 1000;
+    slowT = ema > 25 ? slowT + s : Math.max(0, slowT - s);
+    fastT = ema < 14 ? fastT + s : 0;
+    if (slowT > 3 && dprStep < DPR_STEPS.length - 1 && DPR_STEPS[dprStep + 1] < deviceDpr()) { dprStep++; changed(); }
+    else if (fastT > 25 && dprStep > 0 && ups < 2) { dprStep--; ups++; changed(); }
+    function changed() { slowT = fastT = 0; ema = 16.7; warm = 1; resize(); }
   }
 
   function resize() {
     const w = innerWidth, h = innerHeight, aspect = w / Math.max(1, h);
+    const dpr = Math.min(deviceDpr(), DPR_STEPS[dprStep]);
+    if (renderer.getPixelRatio() !== dpr) renderer.setPixelRatio(dpr);
     renderer.setSize(w, h);
     camera.aspect = aspect;
     camera.fov = aspect < 1 ? 46 : 36;

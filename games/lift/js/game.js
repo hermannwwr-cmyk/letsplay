@@ -118,7 +118,7 @@
   function planTrip() {
     const hist = (G.kinds || []).slice(), recent = (G.recent || []).slice(), stops = [], used = [];
     let tokens = G.riders.map((p) => ({ look: p.look, dest: null, rider: p }));
-    let from = W.car.floor;
+    let from = W.car.to;
     const friendsLeft = LL.shuffle(Object.keys(W.FRIENDS));
     const reading = !CALLUM && LL.save.trips >= 1;
     for (let s = 0; s < 3; s++) {
@@ -134,6 +134,7 @@
           const t = { look, dest: null, pre: i < Math.max(0, q.pre) };
           st.waiting.push(t); tokens.push(t);
         }
+        st.read = reading && Math.random() < 0.35;     // "Some people are waiting on floor 6! Can you find 6?"
       } else {
         st.leaving = tokens.splice(tokens.length - q.k);
         st.leaving.forEach((t) => { t.dest = floor; });
@@ -165,14 +166,15 @@
     if (G.trip || LL.bedtime) return;
     if (LL.hub.timeUp()) { LL.emit('trip:blocked'); return; }      // never a new trip once time is up
     const g = ++gen, alive = () => g === gen && !LL.bedtime;
-    const trip = G.trip = planTrip();
+    const saved = G.saved; G.saved = null;                         // Home in the middle of a trip: carry on with it
+    const trip = G.trip = saved || planTrip();
     LL.emit('trip:start', trip);
     if (!LL.save.seen.intro) {
       LL.save.seen.intro = true; LL.saveNow();
       await say(CALLUM ? "Hello! I'm Pip! Let's count the people in the lift!" : "Hello! I'm Pip! People need the lift. Let's give them a ride!");
       if (!alive()) return;
     }
-    for (let i = 0; i < trip.stops.length; i++) {
+    for (let i = trip.index; i < trip.stops.length; i++) {
       trip.index = i;
       LL.emit('trip:progress', trip);
       if (LL.hub.timeUp()) { G.phase = 'idle'; return; }          // bedtime: main.js says goodnight
@@ -188,17 +190,42 @@
     await tripDone(trip, alive);
   };
   // Cancel the trip (Home, bedtime): people waiting go home, the card goes. ridersStay: keep who is in the lift.
-  G.stop = function (ridersStay) {
+  // keep: the child went Home and may come back: the next Play carries on with this trip, from the start of the stop
+  // it was at (or from the next one if its question was already answered).
+  G.stop = function (ridersStay, keep) {
     gen++;
+    const trip = G.trip, going = !keep ? null : trip ? (G.phase !== 'done' ? trip : null) : G.saved;
+    let inside = null;
+    if (going) {
+      const st = going.stops[going.index], done = !!(st && st.q.done);
+      inside = done ? G.riders.map(tokenOf) : going.inside || [];
+      if (done) going.index++;
+      going.inside = inside;
+    }
+    G.saved = going;
     hideQuestion();
     LL.ui.panelGlow(null); LL.ui.panelTarget(null);
     for (const p of G.waiting.slice()) p.remove();
     G.waiting = [];
-    if (!ridersStay) { for (const p of G.riders.slice()) p.remove(); G.riders = []; }
+    if (!ridersStay) { for (const p of W.people.slice()) p.remove(); G.riders = []; }   // (also anyone just walking out)
+    if (inside) inside.forEach((t, i) => {                        // everyone back where they stood in the lift
+      W.spot(i, tmpS);
+      const p = W.person(t.look, tmpS.x, W.car.y, tmpS.z);
+      p.inCar = true; p.spot = i; p.dest = t.dest; p.token = t; G.riders.push(p);
+    });
+    LL.cancelLater(nagT);
     if (G.pressWait) { G.pressWait = null; }
     G.trip = null; G.phase = 'idle'; G.target = null;
     LL.emit('trip:stopped');
   };
+
+  const tokenOf = (p) => p.token || { look: p.look, dest: p.dest };
+  // A child who does nothing for a while hears it again (three times at most; then the lift waits quietly).
+  let nagT = null;
+  function nag(again, n = 0) {
+    LL.cancelLater(nagT);
+    if (n < 3) nagT = LL.later(n ? 16000 : 11000, () => { if (again(n)) nag(again, n + 1); });
+  }
 
   // People waiting on a landing come out of their flat's door and queue up by the lift.
   function spawnWaiting(st) {
@@ -218,6 +245,8 @@
   async function travel(st, alive) {
     const f = st.floor;
     G.phase = 'call'; G.target = f; G.read = !!st.read; G.wrongPress = 0;
+    G.trip.inside = G.riders.map(tokenOf);
+    const there = W.car.to === f;                                  // (back from Home, the lift may be here already)
     LL.ui.panelTarget(null);
     if (st.waiting && st.waiting.length) spawnWaiting(st);
     // who is going there shows their floor
@@ -225,7 +254,7 @@
     G.riders.forEach((p) => { p.showDest = false; });
     const going = G.riders.filter((p) => p.dest === f), rep = going.find((p) => st.speaker && p.token === st.speaker) || going[going.length - 1];
     if (rep) rep.showDest = true;
-    LL.ui.panelGlow(st.read ? null : f);
+    LL.ui.panelGlow(st.read || there ? null : f);
     let line;
     if (st.final) line = st.read ? 'Everybody wants floor 1! Can you find 1?' : 'Time to go down! Everybody out on floor 1! Press 1!';
     else if (st.kind === 'add' || CALLUM) line = st.read ? `Some people are waiting on floor ${f}! Can you find ${f}?` : (W.car.floor === 1 && !G.riders.length && LL.save.trips === 0 && st === G.trip.stops[0] ? `People are waiting on floor ${f}! Press the glowing ${f}!` : `People are waiting on floor ${f}! Press ${f}!`);
@@ -234,13 +263,25 @@
     if (st.read && !LL.save.seen.reading) { LL.save.seen.reading = true; LL.saveNow(); line += ` Find the number ${f} on the buttons!`; }
     G.callLine = line;
     if (st.read && st.speaker) { const p = G.riders.find((r) => r.token === st.speaker || r === st.speaker.rider); if (p) p.hop(0.3); }
-    say(line);
-    // wait for the right button (ui.js calls G.press)
-    await new Promise((res) => { G.pressWait = res; });
+    if (there) {
+      say(`Here we are! Floor ${f}!`);
+      do await wait(300); while (alive() && W.car.moving);
+    } else {
+      say(line);
+      nag((n) => {
+        if (!alive() || G.phase !== 'call') return false;
+        if (n > 0) LL.ui.panelGlow(f);                             // still looking for the number: a hint
+        say(line, { queue: true });
+        return true;
+      });
+      // wait for the right button (ui.js calls G.press)
+      await new Promise((res) => { G.pressWait = res; });
+      LL.cancelLater(nagT);
+    }
     if (!alive()) return false;
     G.phase = 'moving';
     LL.ui.panelGlow(null); LL.ui.panelTarget(f);
-    if (W.doorsOpen()) await W.doors(false);
+    if (W.doorsOpen() && !there) await W.doors(false);
     if (!alive()) return false;
     await W.moveTo(f);
     if (!alive()) return false;
@@ -304,14 +345,20 @@
       return p.walk([{ x: W.SH0 - 0.4, z: 0.1 }, { x: lobby ? -4 : W.DOOR_X + 0.6, z: lobby ? 0.8 : -0.2 }, home], 2.6);
     }).then(() => { p.hop(0.2); return wait(300); }).then(() => p.remove());
   }
-  async function boardAll(list, onSpot, gap = 420) {
+  async function boardAll(list, onSpot, alive, gap = 420) {
     const runs = [];
-    for (const p of list) { runs.push(boardOne(p, onSpot)); await wait(gap); }
+    for (const p of list) {
+      if (!alive()) return;                                        // (Home in the middle: nobody else gets in)
+      runs.push(boardOne(p, onSpot)); await wait(gap);
+    }
     await Promise.all(runs);
   }
-  async function alightN(n, onOut, f, gap = 420) {
+  async function alightN(n, onOut, f, gap = 420, alive) {
     const runs = [];
-    for (let i = 0; i < n; i++) { runs.push(alightOne(onOut, f)); await wait(gap); }
+    for (let i = 0; i < n; i++) {
+      if (alive && !alive()) return;
+      runs.push(alightOne(onOut, f)); await wait(gap);
+    }
     await Promise.all(runs);
   }
 
@@ -322,12 +369,12 @@
     await wait(250);
     if (!alive()) return false;
     // first, quietly: people who leave (or get in) before the story, so the question starts from a good group
-    if (q.pre < 0) await alightN(-q.pre, null, st.floor, 300);
+    if (q.pre < 0) await alightN(-q.pre, null, st.floor, 300, alive);
     if (!alive()) return false;
     const people = st.people || [];
     if (q.pre > 0) {
       const pre = people.filter((p) => p.pre);
-      await Promise.all([say(hello()), boardAll(pre)]);
+      await Promise.all([say(hello()), boardAll(pre, null, alive)]);
       if (!alive()) return false;
     }
     buildCard(q);
@@ -345,9 +392,9 @@
     showSum('n2'); litSum('n2');
     if (q.kind === 'add') {
       const list = people.filter((p) => !p.pre);
-      await Promise.all([q.callum ? Promise.resolve() : say(kPhrase(q)), boardAll(list, (i) => setCell(i, 'new'))]);
+      await Promise.all([q.callum ? Promise.resolve() : say(kPhrase(q)), boardAll(list, (i) => setCell(i, 'new'), alive)]);
     } else {
-      await Promise.all([say(kPhrase(q)), alightN(q.k, (i) => { setCell(i, 'gone'); if (cells[i]) cells[i].classList.add('bye'); }, st.floor)]);
+      await Promise.all([say(kPhrase(q)), alightN(q.k, (i) => { setCell(i, 'gone'); if (cells[i]) cells[i].classList.add('bye'); }, st.floor, 420, alive)]);
     }
     litSum(null);
     if (!alive() || !card) return false;
@@ -357,7 +404,17 @@
     card.classList.remove('wait');               // a child who knows already may answer while it is still being asked
     const right = new Promise((res) => { q.onRight = res; });
     say(askPhrase(q)).then(() => litSum(null));
+    let quiet = seq;
+    const askAgain = (n) => {
+      if (!alive() || q.done || !card) return false;
+      // (busy counting, or Pip is helping: start waiting again)
+      if (seq !== quiet || G.teaching || card.classList.contains('wait')) { quiet = seq; nag(askAgain); return false; }
+      say(askPhrase(q), { queue: true });
+      return true;
+    };
+    nag(askAgain);
     await right;
+    LL.cancelLater(nagT);
     return alive();
   }
   // The last stop: everybody gets out on floor 1 and waves goodbye (no question).
@@ -368,7 +425,7 @@
     const n = G.riders.length;
     if (n) {
       say(n === 1 ? 'Bye bye! Thank you!' : 'Everybody out! Bye bye!');
-      await alightN(n, null, 1, 380);
+      await alightN(n, null, 1, 380, alive);
     }
     return alive();
   }
@@ -386,8 +443,8 @@
     if (!trophy && alive() && n % 5 === 4) await say('One more trip for a trophy!', { queue: true });
     await wait(900);
     if (banner) banner.close();
-    G.trip = null; G.phase = 'idle';
     if (!alive()) return;
+    G.trip = null; G.phase = 'idle';
     LL.emit('trip:end');
     await wait(900);
     if (!alive() || !LL.ui.playing()) return;
@@ -538,7 +595,8 @@
       const c = e.target.closest('.llq-cell');
       if (c && G.phase === 'question' && !q.done) countTap(+c.dataset.i);
     });
-    requestAnimationFrame(() => { pipTo(null); LL.ui.cardChanged(card); });
+    LL.ui.cardChanged(card);
+    pipTo(null);                                     // (after the sizes are set)
     LL.emit('question:show', { q });
   }
   // the people icons take the colour of the person in that place

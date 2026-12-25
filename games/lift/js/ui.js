@@ -175,6 +175,8 @@
   .lls-head h2 { margin: 0 auto 0 4px; font: 700 34px/1 ${FONT}; color: #8e62c8; }
   .lls-tabs { display: flex; gap: 8px; flex-wrap: nowrap; overflow-x: auto; padding: 2px 2px 8px; }
   .lls-tab { width: auto; min-width: 74px; height: 70px; padding: 4px 8px; font-size: 13px; }
+  .lls.low .lls-tab { flex: 1 1 0; min-width: 0; padding: 4px 2px; }
+  .narrow .lls.low .lls-tabs { gap: 5px; } .narrow .lls.low .lls-tab { font-size: 11.5px; letter-spacing: -.2px; }
   .lls-tab.on { background: #8e62c8; color: #fff; box-shadow: inset -3px -4px 0 rgba(0,0,0,.18), 0 4px 0 #6f47a8; }
   .lls-grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px; align-content: start; padding: 8px 4px 4px; }
   .lls-item { position: relative; height: 122px; width: auto; font-size: 15px; gap: 4px; }
@@ -274,7 +276,8 @@
   };
   U.cardClass = () => (L.tall ? 'tall' : L.short ? 'short' : '');
   // the question card: sizes for the screen, and where it sits
-  let card = null, cardRect = null;
+  let card = null, cardTop = 0;
+  U.cardUp = () => !!card;
   function placeCard(c) {
     c.classList.toggle('tall', L.tall); c.classList.toggle('short', L.short);
     const st = c.style;
@@ -285,26 +288,27 @@
       // centred in the room left of the panel
       st.setProperty('--qx', ((L.s.l + L.panel.x0) / 2) + 'px'); st.setProperty('--qtx', '-50%');
     }
-    cardRect = null;
-    requestAnimationFrame(() => { if (card === c) cardRect = c.getBoundingClientRect(); });
+    cardTop = c.offsetTop;             // (where it rests: its slide-in animation doesn't count)
   }
   U.cardChanged = function (c) {
     card = c;
-    if (c) placeCard(c); else cardRect = null;
+    if (c) placeCard(c);
     L.tuck = !!c && L.tall;
     if (panelEl) panelEl.classList.toggle('tuck', L.tuck);
   };
   // The part of the screen the 3D view should use (the camera fits its subject into it: world.js)
+  const box = { x0: 0, y0: 0, x1: 0, y1: 0 };      // (one object, reused every frame)
+  const setBox = (x0, y0, x1, y1) => { box.x0 = x0; box.y0 = y0; box.x1 = x1; box.y1 = y1; return box; };
   U.free = function () {
-    if (mode === 'home') return { x0: L.s.l, y0: homeTitleBottom(), x1: L.w - L.s.r, y1: L.h - L.s.b - (L.small ? 92 : 118) };
+    if (mode === 'home') return setBox(L.s.l, homeTitleBottom(), L.w - L.s.r, L.h - L.s.b - (L.small ? 92 : 118));
     if (mode === 'shop' && shopEl) {
-      if (shopEl.classList.contains('side')) return { x0: L.s.l, y0: L.top, x1: L.w * 0.48 - 10, y1: L.h - L.s.b };
-      return { x0: L.s.l, y0: L.top, x1: L.w - L.s.r, y1: L.h * 0.48 - 10 };
+      if (shopEl.classList.contains('side')) return setBox(L.s.l, L.top, L.w * 0.48 - 10, L.h - L.s.b);
+      return setBox(L.s.l, L.top, L.w - L.s.r, L.h * 0.48 - 10);
     }
     const x1 = L.tuck ? L.w - L.s.r : L.panel.x0 - 8;
     let y1 = L.h - L.s.b;
-    if (card) { const r = cardRect || { top: L.h - (L.tall ? 300 : L.short ? 150 : 210) }; y1 = r.top - 6; }
-    return { x0: L.s.l, y0: L.top, x1, y1: Math.max(L.top + 100, y1) };
+    if (card) y1 = cardTop - 6;
+    return setBox(L.s.l, L.top, x1, Math.max(L.top + 60, y1));
   };
   function homeTitleBottom() { return L.s.t + (L.narrow ? L.bh + 50 : 0) + LL.clamp(Math.min(L.w * 0.11, L.h * 0.12), 40, 100) * 1.25 + 10; }
 
@@ -483,21 +487,24 @@
     LL.emit('play:start');
     LL.later(1100, () => { if (mode === 'play' && !G.trip && !LL.bedtime) G.start(); });
   };
+  let closeAsk = null;
   function askHome() {
+    if (closeAsk) return;
     if (!G.trip) { goHome(); return; }
     // a trip is on: a spoken "Go home?" with big Yes/No pictures
     const shade = LL.el('div', 'llu-shade', U.root), c = LL.el('div', 'llu-card', U.root, '<div>Go home?</div>');
     const row = LL.el('div', 'row', c);
     const yes = LL.el('button', 'llu-yn yes', row, ICON.yes), no = LL.el('button', 'llu-yn no', row, ICON.no);
-    const close = () => { shade.remove(); c.remove(); };
+    const close = closeAsk = () => { closeAsk = null; shade.remove(); c.remove(); };
     LL.tap(yes, () => { close(); goHome(); });
     LL.tap(no, () => { close(); LL.sfx.pop(); });
     LL.tap(shade, () => { close(); });
     say('Go home?');
   }
   function goHome() {
+    if (LL.bedtime) return;
     LL.sfx.pop(); LL.hush();
-    G.stop();
+    G.stop(false, true);
     if (W.doorsOpen()) W.doors(false);
     U.showHome();
   }
@@ -525,7 +532,7 @@
   };
   U.toast = function (html, ms = 1400) { const t = LL.el('div', 'llu-toast', U.root, html); LL.later(ms, () => t.remove()); return t; };
   U.coinTarget = () => (mode === 'shop' ? document.querySelector('.lls .llu-coins canvas') : coinsEl.querySelector('canvas'));
-  U.hideAll = function () { hud.classList.add('off'); panelEl.classList.add('off'); homeEl.classList.add('off'); if (shopEl) U.closeShop(true); };
+  U.hideAll = function () { if (closeAsk) closeAsk(); hud.classList.add('off'); panelEl.classList.add('off'); homeEl.classList.add('off'); if (shopEl) U.closeShop(true); };
 
   // ---------- goodnight overlay ----------
   let nightEl = null;

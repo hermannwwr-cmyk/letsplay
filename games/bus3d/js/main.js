@@ -109,6 +109,8 @@
     requestAnimationFrame(frame);
 
     if (BB.HUB) hubSetup();
+    // the hub takes the frame away: give the graphics memory back at once (older iPads keep it for a while otherwise)
+    if (BB.HUB) addEventListener('pagehide', () => { try { BB.renderer.dispose(); BB.renderer.forceContextLoss(); } catch (e) { /* going anyway */ } });
   }
 
   // Smooth on older iPads: the sharpest screens draw ~4 million pixels a frame. When frames keep coming slowly (below

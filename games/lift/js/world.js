@@ -450,10 +450,17 @@
       top: TOPS[Math.floor(r(5) * TOPS.length)], legs: LEGS[Math.floor(r(6) * LEGS.length)], kid, glasses: !kid && r(7) < 0.2, bag: !kid && r(8) < 0.25 ? TOPS[Math.floor(r(9) * TOPS.length)] : null,
       balloon: kid && r(10) < 0.35 ? TOPS[Math.floor(r(11) * TOPS.length)] : null };
   };
-  const geoCache = new Map();
+  // One shape per look. Only the last few unused ones are kept: nearly every person is new, so they would pile up.
+  const geoCache = new Map(), GEO_KEEP = 40;
+  function trimGeo() {
+    for (const [key, g] of geoCache) {
+      if (geoCache.size <= GEO_KEEP) return;
+      if (!W.people.some((p) => p.mesh.geometry === g)) { geoCache.delete(key); g.dispose(); }
+    }
+  }
   function personGeo(look) {
     const key = JSON.stringify(look);
-    if (geoCache.has(key)) return geoCache.get(key);
+    if (geoCache.has(key)) { const g = geoCache.get(key); geoCache.delete(key); geoCache.set(key, g); return g; }
     const b = LL.builder(), k = look.kid ? 0.8 : 1, hair = look.hair, top = look.top;
     // shoes, legs, a rounded body (the top), arms, the head with hair, dot eyes and rosy cheeks
     b.box(0.13, 0.08, 0.2, '#3a2a3c', -0.09 * k, 0, 0.03); b.box(0.13, 0.08, 0.2, '#3a2a3c', 0.09 * k, 0, 0.03);
@@ -479,7 +486,7 @@
     if (look.bag) { b.box(0.22, 0.22, 0.1, look.bag, 0.3 * k, 0.3 * k, 0.02); b.box(0.03, 0.4, 0.03, LL.dark(look.bag, 0.2), 0.24 * k, 0.5 * k, 0.02, 0, 0, 0.35); }
     if (look.balloon) { b.cyl(0.006, 0.006, 0.9, 3, '#8a7a9a', 0.26 * k, 0.4 * k, 0.05); b.ball(0.2, look.balloon, 0.26 * k, 0.4 * k + 1.05, 0.05, 1, 1, 1.15, 1); }
     const g = b.geometry();
-    geoCache.set(key, g);
+    geoCache.set(key, g); trimGeo();
     return g;
   }
   W.people = [];
@@ -488,9 +495,9 @@
     const m = new THREE.Mesh(personGeo(look), LL.mat);
     scene.add(m);
     const p = { mesh: m, look, x, y, z, ry: 0, face: 0, path: null, speed: 2.4, walkT: Math.random() * 6, hopT: 0, scale: 1, fade: 0, inCar: false, spot: -1, seed: Math.random() * 6 };
-    p.walk = (pts, speed) => new Promise((res) => { if (p.res) p.res(); p.path = pts.slice(); p.speed = speed || 2.4; p.res = res; });
+    p.walk = (pts, speed) => new Promise((res) => { if (p.gone) { res(); return; } if (p.res) p.res(); p.path = pts.slice(); p.speed = speed || 2.4; p.res = res; });
     p.hop = (h) => { p.hopT = 1; p.hopH = h || 0.35; };
-    p.remove = () => { scene.remove(m); const i = W.people.indexOf(p); if (i >= 0) W.people.splice(i, 1); if (p.res) { const r = p.res; p.res = null; r(); } };
+    p.remove = () => { p.gone = true; scene.remove(m); const i = W.people.indexOf(p); if (i >= 0) W.people.splice(i, 1); if (p.res) { const r = p.res; p.res = null; r(); } };
     // stand facing the camera (after a walk), or another way
     p.faceTo = (a) => { p.face = a; };
     W.people.push(p);
@@ -599,9 +606,11 @@
     const fr = (LL.ui && LL.ui.free) ? LL.ui.free() : { x0: 0, y0: 0, x1: innerWidth, y1: innerHeight };
     const fw = Math.max(80, fr.x1 - fr.x0), fh = Math.max(80, fr.y1 - fr.y0);
     let rx0, rx1, ry0, ry1;
-    const cy = car.y;
+    const cy = car.y, asking = !!(LL.ui && LL.ui.cardUp && LL.ui.cardUp());
     if (W.view === 'home') { rx0 = X0 - 1; rx1 = X1 + 1; ry0 = -0.5; ry1 = NF * FH + 3.5; }
     else if (W.view === 'shop') { rx0 = CX - 2.6; rx1 = CX + 2.6; ry0 = cy - 0.7; ry1 = cy + 3.5; }
+    // a question is on: closer, so the people to count are big and clear above the card
+    else if (asking) { rx0 = fw < fh * 1.4 ? 0.1 : -1.4; rx1 = SH1 + 0.3; ry0 = cy - 0.35; ry1 = cy + 3.1; }
     else if (fw < fh) { rx0 = -2.6; rx1 = SH1 + 0.4; ry0 = cy - 0.8; ry1 = cy + FH + 0.5; }   // upright: the queue and the lift
     else { rx0 = -4.3; rx1 = SH1 + 1.3; ry0 = cy - 0.8; ry1 = cy + FH + 0.5; }
     const k = Math.min(fw / (rx1 - rx0), fh / (ry1 - ry0));             // pixels per unit
