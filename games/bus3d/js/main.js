@@ -110,7 +110,9 @@
 
     if (BB.HUB) hubSetup();
     // the hub takes the frame away: give the graphics memory back at once (older iPads keep it for a while otherwise)
-    if (BB.HUB) addEventListener('pagehide', () => { try { BB.renderer.dispose(); BB.renderer.forceContextLoss(); } catch (e) { /* going anyway */ } });
+    // (not when the whole page is only put aside by the browser (persisted): it may come back with the game in it,
+    // which would then stay black)
+    if (BB.HUB) addEventListener('pagehide', (e) => { if (e.persisted) return; try { BB.renderer.dispose(); BB.renderer.forceContextLoss(); } catch (e) { /* going anyway */ } });
   }
 
   // Smooth on older iPads: the sharpest screens draw ~4 million pixels a frame. When frames keep coming slowly (below
@@ -204,6 +206,7 @@
     safe(() => { B.stopAt(null); B.go(false); B.locked = true; });
     BB.ui.hideAll();
     BB.music.stop();
+    if (B.siren) safe(() => B.siren(false));              // (a fire engine still on its way to a fire)
     BB.say('Time for bed, little bus!', { queue: true });   // queued: never cuts off "Sparkly clean!" or a stop's last line
     for (let i = 0; i < 40 && B.speed > 0.2; i++) await BB.wait(100);
     if ((B.passengers | 0) > 0 && J.allOff) {
@@ -226,7 +229,7 @@
     BB.ui.night(true);
     BB.sfx.lullaby();
     await BB.wait(1600);
-    await BB.say('Goodnight, bus!');
+    await BB.say('Goodnight, bus!', { queue: true });     // queued too: "Time for bed, little bus!" is always heard to its end
     BB.sfx.snore();
     await BB.wait(2600);
     if (BB.net) safe(() => BB.net.leave('sleep'));
