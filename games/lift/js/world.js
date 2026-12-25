@@ -464,7 +464,7 @@
     b.ball(0.055 * k, look.skin, -0.27 * k, 0.4 * k, 0, 0); b.ball(0.055 * k, look.skin, 0.27 * k, 0.4 * k, 0, 0);
     const hy = 1.08 * k, hr = 0.25 * k;
     b.ball(hr, look.skin, 0, hy, 0, 1);
-    if (look.style !== 'bald') b.ball(hr * 1.04, hair, 0, hy + hr * 0.25, -hr * 0.18, 1, 1, 0.8, 0.95);
+    if (look.style !== 'bald') { b.ball(hr * 1.02, hair, 0, hy + hr * 0.22, -hr * 0.36, 1, 1.05, 0.95, 1); b.ball(hr * 0.5, hair, -hr * 0.35, hy + hr * 0.62, hr * 0.35, 0, 1.2, 0.6, 0.8); }
     if (look.style === 'long') b.ball(hr * 0.95, hair, 0, hy - hr * 0.35, -hr * 0.45, 1, 1.05, 1.0, 0.6);
     if (look.style === 'pony') b.ball(hr * 0.42, hair, 0, hy + hr * 0.1, -hr * 1.05, 1);
     if (look.style === 'bun') b.ball(hr * 0.45, hair, 0, hy + hr * 0.95, -hr * 0.3, 1);
@@ -567,8 +567,8 @@
     }
     skyMesh.geometry.attributes.color.needsUpdate = true;
     scene.fog.color.copy(cBt);
-    W.amb.intensity = 0.78 - 0.4 * night; W.amb.color.set(0xfff7e8).lerp(cA.set('#8a90d8'), night);
-    W.sun.intensity = 0.62 - 0.45 * night;
+    W.amb.intensity = 0.78 - 0.26 * night; W.amb.color.set(0xfff7e8).lerp(cA.set('#a4aef0'), night);
+    W.sun.intensity = 0.62 - 0.36 * night;
     W.cloudMat.emissiveIntensity = 0.4 - 0.35 * night;
     starMat.opacity = night;
     // the sun crosses the sky in the day, the moon at night
@@ -586,9 +586,12 @@
   W.view = 'home';
   const cam = { pos: new THREE.Vector3(-4, 18, 70), look: new THREE.Vector3(0, 14, 0), ready: false };
   const want = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
-  const YAW = -0.24, PITCH = 0.12;              // the camera stands a little to the left and above
-  const right = new THREE.Vector3(Math.cos(YAW), 0, -Math.sin(YAW));
+  // the camera stands a little above and to one side: the left for the whole building, the right for the lift (so
+  // the shaft's wall never hides anyone standing in the lift, and the landing shows past it)
+  const PITCH = 0.12, right = new THREE.Vector3();
   function frameWant() {
+    const YAW = W.view === 'home' ? -0.24 : 0.2;
+    right.set(Math.cos(YAW), 0, -Math.sin(YAW));
     const fr = (LL.ui && LL.ui.free) ? LL.ui.free() : { x0: 0, y0: 0, x1: innerWidth, y1: innerHeight };
     const fw = Math.max(80, fr.x1 - fr.x0), fh = Math.max(80, fr.y1 - fr.y0);
     let rx0, rx1, ry0, ry1;

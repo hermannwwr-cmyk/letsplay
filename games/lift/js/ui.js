@@ -38,6 +38,12 @@
   html.narrow .llu-dots i { width: 13px; height: 13px; }
   html.narrow .llu-top .llu-grp { gap: 6px; }
   html.narrow .llu-coins { font-size: 24px; padding: 0 10px 0 6px; }
+  html.narrow .llu-dots { left: auto; right: 0; }
+  html.narrow .llu-mid { top: calc(var(--st) + var(--bh) + 6px); }
+  html.narrow .llu-mid .llu-clock, html.narrow .llu-home .llu-clock { height: 40px; font-size: 21px; padding: 0 12px 0 8px; margin-top: 0; }
+  html.narrow .llu-clock svg { width: 26px; height: 26px; }
+  html.narrow .llu-home .llu-clock { position: absolute; left: 50%; top: calc(var(--bh) + 8px); transform: translateX(-50%); }
+  html.narrow .llu-title { top: calc(var(--st) + var(--bh) + 56px); }
   /* the floor panel */
   .llu-panel { position: absolute; z-index: 9; right: var(--sr); top: var(--pt); display: grid; gap: var(--pg); padding: 10px; box-sizing: border-box;
     background: #e9e0f4; border-radius: 26px; box-shadow: inset -4px -5px 0 #cbbde0, 0 6px 0 rgba(80,50,110,.18); pointer-events: auto;
@@ -300,7 +306,7 @@
     if (card) { const r = cardRect || { top: L.h - (L.tall ? 300 : L.short ? 150 : 210) }; y1 = r.top - 6; }
     return { x0: L.s.l, y0: L.top, x1, y1: Math.max(L.top + 100, y1) };
   };
-  function homeTitleBottom() { return L.s.t + LL.clamp(Math.min(L.w * 0.11, L.h * 0.12), 40, 100) * 1.25 + 10; }
+  function homeTitleBottom() { return L.s.t + (L.narrow ? L.bh + 50 : 0) + LL.clamp(Math.min(L.w * 0.11, L.h * 0.12), 40, 100) * 1.25 + 10; }
 
   // ---------- init ----------
   let mode = 'home';
@@ -352,6 +358,7 @@
     const hc = LL.el('div', 'llu-coins', hl); hc.appendChild(U.coinCanvas(40)); const hcn = LL.el('span', '', hc, String(LL.save.coins));
     LL.tap(hc, () => say(LL.save.coins === 1 ? 'You have 1 coin!' : `You have ${LL.save.coins} coins!`));
     LL.on('coins:changed', (n) => { hcn.textContent = n; });
+    if (LL.HUB) hl.appendChild(U.makeClock());           // (for grown-ups: tap for the settings, hold for admin)
     const s2 = tile(hr, '', 'Sound', () => LL.audio.setSound(!LL.audio.mute, LL.audio.music, true)); s2.classList.add('llu-snd');
     const m2 = tile(hr, '', 'Music', () => LL.audio.setSound(LL.audio.mute, !LL.audio.music, true)); m2.classList.add('llu-snd');
     homeSound = [s2, m2]; syncSound();

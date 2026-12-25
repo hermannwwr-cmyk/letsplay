@@ -183,8 +183,9 @@
     bus:     { key: 'bus',     url: 'games/bus3d/index.html',   name: 'Little Bus Captain',  say: 'Little Bus Captain!',  color: '#4fae3e' },
     grizzly: { key: 'grizzly', url: 'games/grizzly/index.html', name: 'Grizzly',    say: 'Grizzly and the Lemmings!', color: '#f39a1e' },
     mrt:     { key: 'mrt',     url: 'games/mrt/index.html',     name: 'MRT Train',  say: 'MRT Math Express!',        color: '#e0473a' },
+    lift:    { key: 'lift',    url: 'games/lift/index.html',    name: 'Little Lift', say: 'Little Lift!',             color: '#8e62c8' },
   };
-  const ORDER = ['bus', 'grizzly', 'mrt'];
+  const ORDER = ['bus', 'grizzly', 'lift', 'mrt'];        // left to right on a wide screen; keys 1-4
 
   // ---- The app's version (the same number as VERSION in sw.js) and a short "What's new" for grown-ups,
   //      newest first. Shown in the grown-up settings, and after an update. Plain words, no jargon. ----
@@ -436,6 +437,7 @@
     bus: () => { tone(415, 0.16, 'square', 0.06, 0, 0); tone(415, 0.22, 'square', 0.06, 0, 0.2); tone(207, 0.38, 'triangle', 0.1, 0, 0); },
     grizzly: () => { tone(190, 0.32, 'square', 0.05, 420); for (let i = 0; i < 4; i++) tone(880 + i * 90, 0.08, 'sine', 0.07, 0, 0.18 + i * 0.07); },
     mrt: () => { tone(260, 0.55, 'triangle', 0.08, 380); tone(988, 0.5, 'sine', 0.08, 0, 0.32); tone(1319, 0.7, 'sine', 0.07, 0, 0.5); },
+    lift: () => { tone(330, 0.4, 'triangle', 0.06, 660); tone(1047, 0.5, 'sine', 0.09, 0, 0.3); tone(831, 0.7, 'sine', 0.09, 0, 0.6); },   // up we go, ding-dong
     whoosh: () => { tone(240, 0.6, 'sine', 0.09, 900); tone(480, 0.5, 'triangle', 0.04, 1200, 0.05); },
     magic: () => [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.35, 'sine', 0.07, 0, i * 0.07)),
     nope: () => { tone(300, 0.16, 'sine', 0.12, -60); tone(240, 0.22, 'sine', 0.1, -50, 0.15); },
@@ -1078,7 +1080,8 @@
   //  Local: wheels on y = 0, about 306 long, centred on x = 0.
   // =====================================================================
   const LINE_COLORS = ['#d42e12', '#009645', '#9900aa', '#e8930c', '#005ec4'];
-  const GAME_CONFETTI = { bus: ['#5dbb46', '#9ad97a', '#ffd23f', '#ffffff', '#3f8f30'], grizzly: ['#ffb81f', '#ffd45c', '#19a79b', '#b4703f', '#ff8fab'], mrt: LINE_COLORS };
+  const GAME_CONFETTI = { bus: ['#5dbb46', '#9ad97a', '#ffd23f', '#ffffff', '#3f8f30'], grizzly: ['#ffb81f', '#ffd45c', '#19a79b', '#b4703f', '#ff8fab'], mrt: LINE_COLORS,
+    lift: ['#8e62c8', '#c4a2ee', '#ffd45c', '#ffffff', '#ff8fab'] };
   function drawTrainHero(line, door, lit, asleep) {
     const body = asleep ? '#efe2cc' : '#fff1dc', roof = '#f0e0c4', skirt = '#ecdcbf', rimC = '#d9c3a0';
     const glass = lit ? mixColor('#bfe0f2', '#fff0c2', lit) : '#bfe0f2';
@@ -1156,22 +1159,24 @@
   // =====================================================================
   let L = null;
   const VW = 370, V_TOP = 250, V_BOT = 78;
-  const TOPS = { mrt: 245, bus: 185, grizzly: 165 };   // how far each place's art reaches above its ground            // a place's local box: x -185..185, y -250..78
+  const TOPS = { mrt: 245, bus: 185, grizzly: 165, lift: 248 };   // how far each place's art reaches above its ground            // a place's local box: x -185..185, y -250..78
   function layout() {
     const land = W / H >= 1.08;
     const usableW = W - SAFE.l - SAFE.r, top0 = SAFE.t;
     const bs = clamp(Math.min(W, H) / 560, 0.9, 1.3);
     L = { land, bs, places: {}, props: [], path: [], townWin: [], rabbit: null, snail: null };
     if (land) {
-      const minTitle = clamp(H * 0.17, 56, 150);
-      const k = Math.min((usableW - 40) / 1070, (H - SAFE.b - top0 - minTitle - 16) / (V_TOP + V_BOT + 56));
+      // four places in a row: the outer two a little smaller, further back and raised; the inner two in front
+      const n = ORDER.length, minTitle = clamp(H * 0.17, 56, 150);
+      const k = Math.min((usableW - 40) / 1460, (H - SAFE.b - top0 - minTitle - 16) / (V_TOP + V_BOT + 56));
       const gyBase = H - SAFE.b - 18 - 104 * 1.1 * k;
-      const span = Math.max(360 * k + 16, Math.min(usableW / 2 - 176 * k - 6, 470 * k));
+      const span = clamp((usableW - 40 - 380 * k) / (n - 1), 362 * k, 470 * k);
       ORDER.forEach((key, i) => {
-        const side = i !== 1;
-        L.places[key] = { key, x: SAFE.l + usableW / 2 + (i - 1) * span, y: gyBase - (side ? 58 * k : 0), k: k * (side ? 0.9 : 1.1), row: side ? 0 : 1 };
+        const side = i === 0 || i === n - 1;
+        L.places[key] = { key, x: SAFE.l + usableW / 2 + (i - (n - 1) / 2) * span, y: gyBase - (side ? 58 * k : 0), k: k * (side ? 0.9 : 1.0), row: side ? 0 : 1 };
       });
-      const placesTop = gyBase - 58 * k - (TOPS.mrt - 10) * k * 0.9;
+      L.drawOrder = ORDER.filter(key => L.places[key].row === 0).concat(ORDER.filter(key => L.places[key].row === 1));
+      const placesTop = Math.min(...ORDER.map(key => L.places[key].y - (TOPS[key] - 10) * L.places[key].k));
       const t0 = top0 + 22 * bs, t1 = placesTop;
       const size = clamp(Math.min(usableW * 0.1, (t1 - t0) * 0.62), 34, 128);
       L.title = { x: W / 2, y: Math.min((t0 + t1) / 2, t0 + size * 0.95 + 10), size };
@@ -1183,42 +1188,46 @@
       ];
       L.peaksY = gyBase - 160 * k;
       L.k = k;
-      // a path from the bus stop, up behind Grizzly into the far meadow, and down to the station
+      // a path from the bus stop, up behind the two in front into the far meadow, and down to the station
       const b = L.places.bus, m = L.places.mrt, peakY = gyBase - 132 * k;
-      L.path = pathThrough([[b.x + 40 * b.k, b.y - 4 * k], [W / 2 - 150 * k, peakY + 14 * k], [W / 2 + 150 * k, peakY + 10 * k], [m.x - 40 * m.k, m.y - 4 * k]], 14 * k, 30 * k, peakY, gyBase);
+      L.path = pathThrough([[b.x + 40 * b.k, b.y - 4 * k], [W / 2 - 190 * k, peakY + 14 * k], [W / 2 + 190 * k, peakY + 10 * k], [m.x - 40 * m.k, m.y - 4 * k]], 14 * k, 30 * k, peakY, gyBase);
     } else {
+      // upright: a zig-zag down the hills, one place per row; the name signs are drawn after all the places
       const size = clamp(usableW * 0.15, 34, 104);
       const titleY = top0 + Math.max(12 + 60 * bs, 76) + size * 0.62;   // clear of the top bar (it ends 62 px down)
       const startY = titleY + size * 0.55;
-      const order = ['mrt', 'bus', 'grizzly'];
+      const order = ['mrt', 'bus', 'lift', 'grizzly'], n = order.length;
       const sum = order.reduce((s, key) => s + TOPS[key] + V_BOT, 0);
       const availH = H - SAFE.b - startY - 20;
       const kW = (usableW * 0.98) / (VW + 30);
-      let overlap = 30, k = Math.min(kW, availH / (sum - overlap));
-      if ((usableW - (VW + 30) * k) / 2 > 90) { overlap = 130; k = Math.min(kW * 0.82, availH / (sum - overlap)); }
-      const spare = Math.max(0, availH - (sum - overlap) * k) / 3;
+      let ov = 42, k = Math.min(kW, availH / (sum - (n - 1) * ov));
+      if ((usableW - (VW + 30) * k) / 2 > 90) { ov = 70; k = Math.min(kW * 0.82, availH / (sum - (n - 1) * ov)); }
+      const spare = Math.max(0, availH - (sum - (n - 1) * ov) * k) / n;
       const A = Math.max(0, (usableW - (VW + 30) * k) / 2) * 0.88;
       let y = startY + spare * 0.5;
       order.forEach((key, i) => {
         y += TOPS[key] * k;
-        L.places[key] = { key, x: SAFE.l + usableW / 2 + [A, -A, A][i], y, k, row: i };
-        y += (V_BOT - overlap / 2) * k + spare;
+        L.places[key] = { key, x: SAFE.l + usableW / 2 + (i % 2 ? -A : A), y, k, row: i };
+        y += (V_BOT - ov) * k + spare;
       });
+      L.drawOrder = order;
       L.title = { x: W / 2, y: titleY, size };
       const g = order.map(key => L.places[key].y);
       L.horizon = g[0] - 70 * k;
       L.bands = [
         { y: g[0] - 95 * k, amp: 22 * k, kind: 'far', depth: 0.3 },
         { y: g[0] - 30 * k, amp: 14 * k, kind: 'mid', depth: 0.5, row: 0 },
-        { y: g[1] - 34 * k, amp: 16 * k, kind: 'mid2', depth: 0.7, row: 1 },
-        { y: g[2] - 34 * k, amp: 14 * k, kind: 'near', depth: 0.9, row: 2 },
+        { y: g[1] - 34 * k, amp: 16 * k, kind: 'mid2', depth: 0.62, row: 1 },
+        { y: g[2] - 34 * k, amp: 15 * k, kind: 'mid3', depth: 0.76, row: 2 },
+        { y: g[3] - 34 * k, amp: 14 * k, kind: 'near', depth: 0.9, row: 3 },
       ];
       L.peaksY = g[0] - 85 * k;
       L.k = k;
-      const [a, b, c] = order.map(key => L.places[key]);
-      L.path = pathThrough([[a.x, a.y + 30 * k], [b.x, b.y + 30 * k], [c.x, c.y + 30 * k], [c.x + (W / 2 - c.x) * 2.4, H + 90]], 26 * k, 40 * k, a.y, H);
-      ['bus', 'grizzly'].forEach((key, i) => {
-        const q = L.places[key], onLeft = q.x < W / 2;
+      const pts = order.map(key => [L.places[key].x, L.places[key].y + 30 * k]), last = pts[n - 1];
+      L.path = pathThrough(pts.concat([[last[0] + (W / 2 - last[0]) * 2.4, H + 90]]), 26 * k, 40 * k, pts[0][1] - 30 * k, H);
+      // (a beehive tree beside the bottom place; the duck pond had no room left once there were four places)
+      ['grizzly'].forEach((key) => {
+        const i = 1, q = L.places[key], onLeft = q.x < W / 2;
         const free = onLeft ? (W - SAFE.r) - (q.x + 190 * q.k) : (q.x - 190 * q.k) - SAFE.l;
         if (free < 120 * q.k) return;
         const s = q.k * Math.min(1.1, free / (230 * q.k));
@@ -1290,7 +1299,7 @@
   function ridgeY(b, x, i) {
     return b.y - b.amp * (Math.sin(x * 0.0046 + i * 2.1) * 0.6 + Math.sin(x * 0.011 + i * 4.7) * 0.4);
   }
-  const BAND_COLORS = { far: '#93d4a4', mid: '#79c97f', mid2: '#6cc271', near: '#62bb66' };
+  const BAND_COLORS = { far: '#93d4a4', mid: '#79c97f', mid2: '#6cc271', mid3: '#66be6b', near: '#62bb66' };
   function paintBand(b, i, x0, x1, bottom) {
     const col = BAND_COLORS[b.kind];
     // a soft shadow on the layer behind, so each hill reads as a separate sheet of paper
@@ -1435,7 +1444,7 @@
       const x = hash(i * 3.3 + 1) * W;
       let y;
       if (L.land) y = lastBand.y + 26 * L.k + hash(i * 5.1) * (H - lastBand.y - 30 * L.k);
-      else { const b = L.bands[1 + (i % 3)]; y = b.y + 24 * L.k + hash(i * 5.1) * 40 * L.k; }
+      else { const b = L.bands[1 + (i % (L.bands.length - 1))]; y = b.y + 24 * L.k + hash(i * 5.1) * 40 * L.k; }
       let blocked = false;
       for (const key of ORDER) { const p = L.places[key]; if (Math.abs(x - p.x) < 200 * p.k && y > p.y - 40 * p.k && y < p.y + 90 * p.k) blocked = true; }
       if (!blocked) flowers.push({ x, y, s: L.k * (0.8 + hash(i) * 0.4), col: [P.rose, P.honeyLight, '#ffffff', '#c9a3ff'][i % 4], i });
@@ -1582,6 +1591,9 @@
   ORDER.forEach(k => { placeAnim[k] = { sq: 0, sqV: 0, press: 0, party: 0 }; });
   const bus = { dist: 0, v: 70, t: 0, kneel: 0, door: 0, kick: 0 };
   const train = { t: 0, x: 999, door: 0, line: 0 };
+  // the little lift in its glass shaft: glides to a floor, opens, waits, and off again (floors 0-5)
+  const lift = { y: 0, from: 0, to: 0, t: 0, dur: 0, wait: 1.5, door: 0, moving: false, fast: false };
+  const LIFT_FH = 32, LIFT_FLOORS = 6;
   const lemmings = [
     { x: -128, y: 12, dir: 1, color: '#f2b866', seed: 1, hop: 0, vy: 0, sq: 0, next: 1.2 },
     { x: -74, y: 30, dir: 1, color: '#fff0d2', seed: 2.6, hop: 0, vy: 0, sq: 0, next: 2.3 },
@@ -1600,9 +1612,9 @@
       a.party = Math.max(0, a.party - dt);
       a.act = Math.max(0, (a.act || 0) - dt);
     }
-    if (!asleep) { spotT += dt; if (spotT > 4.2) { spotT = 0; spotlight = (spotlight + 1) % 3; } }
+    if (!asleep) { spotT += dt; if (spotT > 4.2) { spotT = 0; spotlight = (spotlight + 1) % ORDER.length; } }
     // every few seconds one place does a little "look at me"
-    if (!asleep && !trans && !rotateCard && state.screen === 'launcher') { actT -= dt; if (actT <= 0) { actT = rand(6, 10); doAct(ORDER[actI++ % 3]); } }
+    if (!asleep && !trans && !rotateCard && state.screen === 'launcher') { actT -= dt; if (actT <= 0) { actT = rand(6, 10); doAct(ORDER[actI++ % ORDER.length]); } }
     bus.kick = Math.max(0, bus.kick - dt * 5);
     // the bus drives, slows down for its stop, kneels, opens its doors, and drives on
     if (asleep) { bus.v = 0; bus.door = Math.max(0, bus.door - dt); bus.kneel = lerp(bus.kneel, 3, dt * 2); }
@@ -1632,6 +1644,24 @@
       const open = (t > 3.6 && t < 6.2) || (train.actDoor > 0 && train.x === 0);
       train.door = clamp01(train.door + (open ? dt * 2.2 : -dt * 2.2));
     }
+    // the lift: parked downstairs while everyone sleeps
+    if (asleep) { lift.moving = false; lift.y = lerp(lift.y, 0, dt * 2); lift.door = Math.max(0, lift.door - dt); }
+    else if (lift.moving) {
+      lift.t += dt * (placeAnim.lift.party > 0 ? 2.2 : 1);
+      const k = Math.min(1, lift.t / lift.dur), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      lift.y = lift.from + (lift.to - lift.from) * e;
+      if (k >= 1) {
+        lift.moving = false; lift.wait = lift.fast ? 1.6 : rand(1.6, 2.8); lift.fast = false;
+        particles.push({ place: 'lift', x: 64, y: -6 - lift.to * LIFT_FH - 40, vx: 14, vy: -50, g: 10, life: 1.2, max: 1.2, kind: 'note', size: 11, color: '#8e62c8' });
+      }
+    } else {
+      lift.wait -= dt;
+      lift.door = clamp01(lift.door + (lift.wait > 0.5 ? dt * 3 : -dt * 3));
+      if (lift.wait <= 0 && lift.door <= 0) {
+        let f; do f = randInt(0, LIFT_FLOORS - 1); while (f === Math.round(lift.y));
+        lift.from = lift.y; lift.to = f; lift.t = 0; lift.dur = 0.7 + 0.32 * Math.abs(f - lift.y); lift.moving = true;
+      }
+    }
     for (const m of lemmings) {
       if (asleep) { m.hop = 0; m.sq = Math.sin(time * 1.6 + m.seed) * 0.04; continue; }
       m.next -= dt;
@@ -1657,6 +1687,11 @@
       const m = lemmings[randInt(0, lemmings.length - 1)];
       if (m.hop === 0) { m.vy = 340; m.sq = -0.2; }
       particles.push({ place: key, x: m.x, y: m.y - 80, vx: 0, vy: -50, life: 1.3, max: 1.3, kind: 'heart', size: 10 });
+    } else if (key === 'lift') {
+      // the lift whizzes up to the top floor and dings
+      lift.from = lift.y; lift.to = LIFT_FLOORS - 1; lift.t = 0; lift.dur = 0.5 + 0.12 * Math.abs(lift.to - lift.y); lift.moving = true; lift.fast = true; lift.door = 0;
+      if (lift.to === lift.y) lift.to = 0;
+      notes(60, -232);
     } else {
       if (train.x === 0) train.actDoor = 1.6;
       else if (train.t > 9.2) train.t = 11.49;            // call the next train in now
@@ -1842,6 +1877,90 @@
     for (let i = 0; i < 4; i++) drawFlower(-90 + i * 60 + hash(i + 40) * 14, 30 + hash(i + 44) * 6, 0.85, [P.rose, '#fff', P.honeyLight, '#c9a3ff'][i], i + 20);
   }
 
+  // Little Lift: a cut-out block of flats with a glass lift shaft on its side; the lift glides between floors
+  // and dings, a neighbour waits outside with the floor they want, a cat naps on a balcony.
+  const LIFT_WALLS = ['#ffe0d6', '#e4f3dc', '#ebe2f7', '#dcf0fa', '#fff3c4', '#ffe2ec'];
+  function drawLiftPlace(asleep, lit, on) {
+    drawStage('#8fd96f', '#c58a55');
+    ctx.save(); ctx.clip(ell(0, 0, 192, 34));
+    ctx.fillStyle = '#eadfca'; ctx.beginPath(); ctx.ellipse(-10, 8, 140, 14, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    drawRoundTree(-160, 14, 0.85, '#4fae5e');
+    drawRoundTree(158, 8, 0.7, '#62c06c');
+    const base = -6, top = base - LIFT_FLOORS * LIFT_FH;
+    // the block: a paper card with a rim, one pastel band per floor, windows and little balconies
+    solid(rr(-92, top - 6, 138, LIFT_FLOORS * LIFT_FH + 8, 7), '#f6e3c6', { depth: 6, rim: 2.5 });
+    for (let i = 0; i < LIFT_FLOORS; i++) {
+      const y = base - (i + 1) * LIFT_FH;
+      ctx.fillStyle = LIFT_WALLS[i]; ctx.fill(rr(-86, y + 2, 126, LIFT_FH - 5, 4));
+      ctx.fillStyle = '#d9b98a'; ctx.fillRect(-90, y + LIFT_FH - 3, 134, 3);
+      if (i === 0) {
+        solid(rr(-30, y + 7, 18, LIFT_FH - 10, [6, 6, 0, 0]), '#ff8f6b', { depth: 2, rim: 1.6 });
+        solid(rr(-38, y + 4, 34, 5, 2), P.coral, { depth: 0, rim: 1.4 });
+        for (let k = 0; k < 3; k++) ctx.fillRect(-78 + k * 12, y + 12, 8, 6);
+        ctx.fillStyle = '#9fd3e8'; ctx.fill(rr(6, y + 8, 24, 15, 3));
+      } else {
+        [-76, -42, 6].forEach((wx, j) => {
+          ctx.fillStyle = dark(LIFT_WALLS[i], 0.18); ctx.fill(rr(wx - 1, y + 6, 26, 18, 3));
+          ctx.fillStyle = '#a9d4ea'; ctx.fill(rr(wx + 1, y + 8, 22, 14, 2));
+          ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(wx + 3, y + 10, 4, 10);
+        });
+        if (i % 2) { ctx.fillStyle = '#ffffff'; ctx.fillRect(-80, y + 20, 34, 2.5); ctx.fillRect(-80, y + 20, 2.5, 8); ctx.fillRect(-48.5, y + 20, 2.5, 8); circle(-72, y + 18, 3.2, P.rose); circle(-64, y + 18, 3.2, P.honeyLight); }
+      }
+    }
+    // a cat napping on a balcony rail
+    const cy = base - 3 * LIFT_FH + 18;
+    ellipse(-60, cy, 8, 5, '#f5a65b'); circle(-52, cy - 3, 4.2, '#f5a65b');
+    ctx.fillStyle = '#d98a3f'; ctx.beginPath(); ctx.moveTo(-55, cy - 6); ctx.lineTo(-54, cy - 10); ctx.lineTo(-52, cy - 6.5); ctx.fill(); ctx.beginPath(); ctx.moveTo(-51, cy - 6.5); ctx.lineTo(-49, cy - 10); ctx.lineTo(-48.5, cy - 5.5); ctx.fill();
+    ctx.strokeStyle = '#d98a3f'; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-67, cy); ctx.quadraticCurveTo(-74, cy + 2 + (asleep ? 0 : Math.sin(time * 2.4) * 3), -72, cy + 8); ctx.stroke();
+    // the roof: a low wall, a water tank and a flag
+    solid(rr(-96, top - 12, 146, 9, 3), '#f1dcbc', { depth: 2, rim: 2 });
+    solid(rr(-74, top - 34, 30, 22, [8, 8, 2, 2]), '#9fd3e8', { depth: 3, rim: 2 });
+    ctx.fillStyle = '#9a8cae'; ctx.fillRect(-20, top - 46, 3, 35);
+    const wave = asleep ? 0 : Math.sin(time * 4) * 2;
+    ctx.fillStyle = P.coral; ctx.beginPath(); ctx.moveTo(-17, top - 46); ctx.quadraticCurveTo(-4, top - 44 + wave, 6, top - 41); ctx.lineTo(-17, top - 34); ctx.fill();
+    // the glass shaft and the machine room on top
+    const shaft = rr(46, top - 10, 40, LIFT_FLOORS * LIFT_FH + 12, 6);
+    solid(shaft, '#d6ecf7', { depth: 4, rim: 2.5, rimColor: '#a99bc4' });
+    solid(rr(42, top - 26, 48, 18, 5), '#ebe2f7', { depth: 3, rim: 2, rimColor: '#a99bc4' });
+    ctx.fillStyle = 'rgba(169,155,196,.5)';
+    for (let i = 1; i < LIFT_FLOORS; i++) ctx.fillRect(46, base - i * LIFT_FH - 1.5, 40, 2);
+    // the lift car: purple with a cream window, a neighbour inside, doors that slide open
+    const carY = base - lift.y * LIFT_FH - 3, party = placeAnim.lift.party > 0 ? Math.abs(Math.sin(placeAnim.lift.party * 10)) * 2 : 0;
+    ctx.strokeStyle = '#8a7a9a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(66, top - 9); ctx.lineTo(66, carY - 27); ctx.stroke();
+    ctx.save(); ctx.translate(0, -party);
+    solid(rr(50, carY - 27, 32, 27, 5), '#8e62c8', { depth: 3, rim: 2 });
+    ctx.fillStyle = '#fff6e0'; ctx.fill(rr(54, carY - 23, 24, 19, 3));
+    circle(66, carY - 13, 4.6, '#f3c9a2'); ctx.fillStyle = '#6b4423'; ctx.beginPath(); ctx.arc(66, carY - 14, 4.8, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#19a79b'; ctx.fill(rr(61, carY - 8.5, 10, 5, 2));
+    const dw = 12 * (1 - lift.door);
+    ctx.fillStyle = '#c4a2ee'; ctx.fillRect(54, carY - 23, dw, 19); ctx.fillRect(78 - dw, carY - 23, dw, 19);
+    ctx.restore();
+    // a neighbour waiting outside with the floor they want (gone home to bed at night)
+    if (asleep) { for (let i = 0; i < 4; i++) drawFlower(-130 + i * 80 + hash(i + 60) * 20, 28 + hash(i + 64) * 6, 0.85, [P.rose, P.honeyLight, '#fff', '#c9a3ff'][i], i + 30); return; }
+    const bob = Math.sin(time * 2.2) * 1.5;
+    const nx = 112, ny = 12;
+    ctx.fillStyle = '#5d73e8'; ctx.fill(rr(nx - 7, ny - 22, 14, 18, 6));
+    ctx.fillStyle = '#4a4a72'; ctx.fillRect(nx - 6, ny - 6, 4, 7); ctx.fillRect(nx + 2, ny - 6, 4, 7);
+    circle(nx, ny - 28, 7, '#e8b48e'); ctx.fillStyle = '#3b2a20'; ctx.beginPath(); ctx.arc(nx, ny - 30, 7.3, Math.PI, 0); ctx.fill();
+    if (!asleep) {
+      circle(nx - 2.5, ny - 28, 1.1, INK); circle(nx + 2.5, ny - 28, 1.1, INK);
+      const by = ny - 58 + bob;
+      solid(ell(nx + 2, by, 13, 12), P.cream, { depth: 2, rim: 2.5, rimColor: '#8e62c8' });
+      ctx.fillStyle = P.cream; ctx.beginPath(); ctx.moveTo(nx - 3, by + 9); ctx.lineTo(nx + 2, by + 17); ctx.lineTo(nx + 6, by + 9); ctx.fill();
+      text(String((Math.floor(time / 6) % 5) + 3), nx + 2, by + 1, 16, '#6f47a8', null, 'center', 700);
+    }
+    for (let i = 0; i < 4; i++) drawFlower(-130 + i * 80 + hash(i + 60) * 20, 28 + hash(i + 64) * 6, 0.85, [P.rose, P.honeyLight, '#fff', '#c9a3ff'][i], i + 30);
+  }
+  function liftLights(asleep) {
+    const k = L.places.lift.k;
+    return glowSprite(asleep ? 'liftWinZ' : 'liftWin', -100, -6 - LIFT_FLOORS * LIFT_FH - 20, 200, LIFT_FLOORS * LIFT_FH + 40, k * DPR, g => {
+      g.shadowColor = 'rgba(255,196,90,.95)'; g.shadowBlur = 10 * DPR * k;
+      g.fillStyle = `rgba(255,215,106,${asleep ? 0.55 : 0.85})`;
+      for (let i = 1; i < LIFT_FLOORS; i++) [-76, -42, 6].forEach((wx, j) => { if (!asleep || (i + j) % 3 === 0) g.fill(rr(wx + 1, -6 - (i + 1) * LIFT_FH + 8, 22, 14, 2)); });
+    });
+  }
+
   function drawPlace(key, asleep, lit) {
     const p = L.places[key], a = placeAnim[key];
     const on = !asleep && ORDER[spotlight] === key && !trans;
@@ -1852,10 +1971,20 @@
     ctx.scale(1 + sq, 1 - sq);
     if (key === 'bus') drawBusPlace(asleep, lit, on);
     else if (key === 'grizzly') drawGrizzlyPlace(asleep, lit, on);
+    else if (key === 'lift') drawLiftPlace(asleep, lit, on);
     else drawMrtPlace(asleep, lit, on);
     drawParticlesFor(key);
-    drawNameSign(key, 50, asleep);
+    if (L.land) drawNameSign(key, 50, asleep);
     ctx.restore();
+  }
+  // upright, the places overlap a little down the hills: their name signs go on top of them all
+  function drawSigns(asleep) {
+    for (const key of ORDER) {
+      const p = L.places[key], a = placeAnim[key], sq = a.sq * 0.18;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.scale(p.k, p.k); ctx.scale(1 + sq, 1 - sq);
+      drawNameSign(key, 50, asleep);
+      ctx.restore();
+    }
   }
 
   // =====================================================================
@@ -2398,8 +2527,8 @@
   let rotateCard = null;                    // { key, mode: 'before' | 'over', box }: the "turn me sideways" card
   const LANDSCAPE_ONLY = { bus: true, grizzly: true };
   const isPortrait = () => W < H;
-  const IRIS_COL = { bus: '#5fb8ee', grizzly: '#4fae5e', mrt: '#3d6fc4' };
-  const HERO_AT = { bus: [14, -55], grizzly: [10, -95], mrt: [0, -150] };
+  const IRIS_COL = { bus: '#5fb8ee', grizzly: '#4fae5e', mrt: '#3d6fc4', lift: '#a37ad8' };
+  const HERO_AT = { bus: [14, -55], grizzly: [10, -95], mrt: [0, -150], lift: [-6, -120] };
   function heroPoint(key) {
     const p = L.places[key], h = HERO_AT[key];
     return [p.x + h[0] * p.k, p.y + h[1] * p.k];
@@ -2767,6 +2896,16 @@
       ctx.save(); ctx.translate(bx - 14 * s, ry + 2 * s); ctx.scale(s * 0.95, s * 0.95);
       drawBusHero({ dist: time * 90, moving: true, bob: Math.sin(time * 15) * 1.1, lit: 0 });
       ctx.restore();
+    } else if (key === 'lift') {
+      // clouds drifting by, and the block of flats on its island, rising into view with the lift on its way up
+      for (let i = 0; i < 5; i++) {
+        const x = ((hash(i + 40) * (W + 240) + time * (12 + hash(i + 3) * 18) * s) % (W + 240)) - 120;
+        drawCloud(x, H * (0.1 + 0.13 * (i % 3)) + hash(i + 9) * 30, s * (0.7 + hash(i + 4) * 0.4));
+      }
+      const rise = (1 - easeOut(Math.min(1, lt / 1.1))) * H * 0.5;
+      ctx.save(); ctx.translate(cx + 20 * s, cy + 112 * s + rise); ctx.scale(s * 0.92, s * 0.92);
+      drawLiftPlace(false, 0, true);
+      ctx.restore();
     } else {
       for (let i = 0; i < 4; i++) {
         const x = ((hash(i + 20) * (W + 240) + time * 14 * s) % (W + 240)) - 120;
@@ -2923,7 +3062,7 @@
           drawPath(parX * b.depth, null);
           drawCritters(-1e9, 1e9, asleep);
           drawMeadowFlowers(b.y - 20, H + 50);
-          ['bus', 'mrt', 'grizzly'].forEach(key => drawPlace(key, asleep, lit));
+          L.drawOrder.forEach(key => drawPlace(key, asleep, lit));
         }
       } else if (b.row !== undefined) {
         const next = bands[i + 1];
@@ -2933,6 +3072,7 @@
         drawMeadowFlowers(b.y - 20, next ? next.y - 20 : H + 50);
         for (const pr of L.props) if (pr.row === b.row) drawProp(pr, asleep);
         (placesByRow[b.row] || []).forEach(key => drawPlace(key, asleep, lit));
+        if (i === bands.length - 1) drawSigns(asleep);
       }
     });
     drawTints(tod);
@@ -3082,7 +3222,7 @@
     refreshMyBus();
     if (!L || !canvas.width || canvas.width < 2) return;
     peaksLayer(); L.bands.forEach((b, i) => bandLayer(i));
-    townLights(); busLights(false); busLights(true); trainLights(false); trainLights(true);
+    townLights(); busLights(false); busLights(true); trainLights(false); trainLights(true); liftLights(false); liftLights(true);
   }
   function drawLights(lit, asleep) {
     if (lit <= 0.01) return;
@@ -3123,6 +3263,11 @@
       }
     });
     withPlace('grizzly', () => { glow(-38, 20, 40, 0.35 * lit); });
+    // the block of flats: its windows, and the lift's own little lamp
+    withPlace('lift', () => {
+      blitSprite(liftLights(asleep), 0, 0, lit);
+      if (!asleep) { const cy = -6 - lift.y * LIFT_FH - 16; glow(66, cy, 26, 0.6 * lit); }
+    });
   }
 
   // little extras for the empty meadow in tall layouts: a duck pond and a beehive tree
@@ -3269,8 +3414,8 @@
         zT -= dt;
         if (zT <= 0) {
           zT = 0.75;
-          const key = ORDER[zI++ % 3], pl = L.places[key];
-          const from = { bus: [-118, -140], grizzly: [30, -165], mrt: [-140, -200] }[key];
+          const key = ORDER[zI++ % ORDER.length], pl = L.places[key];
+          const from = { bus: [-118, -140], grizzly: [30, -165], mrt: [-140, -200], lift: [-40, -232] }[key];
           particles.push({ place: key, x: from[0] + rand(-6, 6), y: from[1], vx: 0, vy: -30 / pl.k, life: 2.8, max: 2.8, kind: 'z', size: rand(24, 34) / pl.k });
         }
       }
@@ -3457,10 +3602,10 @@
     if (rotateCard) { if (k === 'Escape' && rotateCard.mode === 'before') closeRotate(); return; }
     if (playerCardUp()) { if (k === 'y' || k === 'Y') answerPlayer('callum'); else if (k === 'n' || k === 'N') answerPlayer('other'); return; }
     if (state.screen !== 'launcher' && state.screen !== 'sleep') return;
-    if (k === 'ArrowLeft' || k === 'ArrowUp') { spotlight = (spotlight + 2) % 3; spotT = 0; sfx.pop(); }
-    else if (k === 'ArrowRight' || k === 'ArrowDown') { spotlight = (spotlight + 1) % 3; spotT = 0; sfx.pop(); }
+    if (k === 'ArrowLeft' || k === 'ArrowUp') { spotlight = (spotlight + ORDER.length - 1) % ORDER.length; spotT = 0; sfx.pop(); }
+    else if (k === 'ArrowRight' || k === 'ArrowDown') { spotlight = (spotlight + 1) % ORDER.length; spotT = 0; sfx.pop(); }
     else if (k === 'Enter' || k === ' ') { e.preventDefault(); tapPlace(ORDER[spotlight]); }
-    else if (k === '1' || k === '2' || k === '3') tapPlace(ORDER[Number(k) - 1]);
+    else if (/^[1-9]$/.test(k) && Number(k) <= ORDER.length) tapPlace(ORDER[Number(k) - 1]);
     else if (k === 'm' || k === 'M') setSound(muted, !musicOn);
     else if (k === 'g' || k === 'G') openGate();      // the grown-up settings, as a tap on the time pill
   });
