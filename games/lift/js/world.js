@@ -578,7 +578,7 @@
     // the sun crosses the sky in the day, the moon at night
     const sa = LL.clamp(t / 0.8, 0, 1) * Math.PI;
     sunM.position.set(-70 + 140 * (sa / Math.PI), 20 + Math.sin(sa) * 45, -105); sunM.visible = night < 0.6 && t < 0.82;
-    moonM.position.set(40, 58, -104); moonM.material.opacity = night; moonM.visible = night > 0.02;
+    moonM.position.set(40, 58, -104); moonM.material.opacity = night; moonM.visible = night > 0.02 && !LL.bedtime;   // (the goodnight overlay has its own moon)
     // windows glow warm at night; the lift's own lamp too (unless it is switched off for bed)
     const glow = night;
     if (Math.abs(glow - glowNight) > 0.01) { glowNight = glow; glowMat.color.set('#a9d4ea').lerp(cA.set('#ffd27a'), glow); }

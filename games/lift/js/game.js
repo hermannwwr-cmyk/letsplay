@@ -486,6 +486,7 @@
   .llq.short { padding: 6px 12px 8px; gap: 12px; }
   .llq.short .llq-sum { min-height: 0; font-size: 34px; } .llq.short .llq-term b { height: 42px; line-height: 44px; }
   .llq.short .llq-term.ans b { line-height: 36px; } .llq.short .llq-dots { display: none; } .llq.short .llq-side { gap: 6px; }
+  .llq.short .llq-say { width: 44px; height: 44px; padding: 7px; } .llq.short .llq-row, .llq.short .llq-ask { gap: 8px; }
   `);
   // Pip: a round little hamster with a red bellhop cap (our own helper), paper-cut style
   const PIP = '<svg viewBox="0 0 100 100" aria-hidden="true">'

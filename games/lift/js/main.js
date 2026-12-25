@@ -129,7 +129,7 @@
       await Promise.race([G.allOut(), LL.wait(15000)]);
     }
     await W.doors(false);
-    W.carLight(false);
+    W.carLight(false);           // (also hides the sky's moon: the overlay brings its own)
     W.view = 'home';
     U.night(true);
     LL.sfx.lullaby();

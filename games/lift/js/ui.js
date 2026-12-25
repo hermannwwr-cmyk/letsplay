@@ -250,12 +250,12 @@
     L.grid = L.short;
     const dh = L.small ? 34 : 44, gap = L.small ? 6 : 8;
     let fb;
-    if (L.grid) fb = LL.clamp((h - s.t - s.b - 24 - dh - 3 * gap) / 3, 52, 86);
+    if (L.grid) fb = LL.clamp((h - L.top - s.b - 24 - dh - 3 * gap) / 3, 48, 64);
     else fb = LL.clamp(Math.min((h - L.top - s.b - 24 - dh - 9 * gap) / 9, L.tall ? w * 0.15 : 99), 44, 84);
     L.fb = Math.floor(fb);
     const cols = L.grid ? 3 : 1, rows = L.grid ? 3 : 9;
     const pw = cols * L.fb + (cols - 1) * gap + 20 + 8, ph = dh + rows * L.fb + rows * gap + 20 + 8;
-    const top = L.grid ? Math.max(s.t, (h - ph) / 2) : Math.max(L.top, L.top + (h - L.top - s.b - ph) / 2);
+    const top = Math.max(L.top, L.top + (h - L.top - s.b - ph) / 2);
     L.panel = { x0: w - s.r - pw, y0: top, x1: w - s.r, y1: top + ph };
     const root = document.documentElement.style;
     root.setProperty('--bh', L.bh + 'px');
@@ -279,7 +279,7 @@
     c.classList.toggle('tall', L.tall); c.classList.toggle('short', L.short);
     const st = c.style;
     if (L.tall) { const cell = LL.clamp((L.w - L.s.l - L.s.r - 90) / 6.2, 34, 56); st.setProperty('--cell', cell + 'px'); st.setProperty('--btn', LL.clamp(cell * 1.45, 60, 86) + 'px'); st.setProperty('--pip', cell * 1.5 + 'px'); }
-    else if (L.short) { st.setProperty('--cell', '38px'); st.setProperty('--btn', '64px'); st.setProperty('--pip', '58px'); }
+    else if (L.short) { st.setProperty('--cell', '34px'); st.setProperty('--btn', '58px'); st.setProperty('--pip', '50px'); }
     else { const cell = L.w < 1000 ? 46 : 52; st.setProperty('--cell', cell + 'px'); st.setProperty('--btn', (cell + 32) + 'px'); st.setProperty('--pip', (cell * 1.6) + 'px'); }
     if (!L.tall) {
       // centred in the room left of the panel
