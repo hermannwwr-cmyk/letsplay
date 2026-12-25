@@ -2220,14 +2220,16 @@
   // The soft kerb: each of the bus's circles that hangs over the kerb (by up to 3.5: further out, on purpose, it is
   // left alone; and not at junctions) is pushed gently back toward the road, sideways only; on a bendy the rear
   // carriage swings back about the hitch.
+  // (the junctions as plain numbers, x, z and half size + 9 each, listed once: this runs for every circle of the bus on
+  // every frame)
+  let juncs = null;
   function nearJunction(x, z) {
-    const nodes = W().roads.nodes;
-    for (let ni = 0; ni < nodes.length; ni++) {
-      const n = nodes[ni];
-      if (n.edges.length < 3) continue;
-      const m = (n.half || (n.half = Math.max(...n.edges.map((id) => W().halfOf(W().edge(id)))))) + 9;
-      if (Math.abs(x - n.x) < m && Math.abs(z - n.z) < m) return true;
+    if (!juncs) {
+      const list = W().roads.nodes.filter((n) => n.edges.length >= 3);
+      juncs = new Float64Array(list.length * 3);
+      list.forEach((n, i) => { juncs[i * 3] = n.x; juncs[i * 3 + 1] = n.z; juncs[i * 3 + 2] = Math.max(...n.edges.map((id) => W().halfOf(W().edge(id)))) + 9; });
     }
+    for (let i = 0; i < juncs.length; i += 3) { const m = juncs[i + 2]; if (Math.abs(x - juncs[i]) < m && Math.abs(z - juncs[i + 1]) < m) return true; }
     return false;
   }
   function kerbGuide(dt) {
@@ -2624,12 +2626,15 @@
     if (!dirtMesh.visible) return;
     dirtMesh.material.opacity = Math.min(1, d * 1.15);
     B.group.updateMatrixWorld(true);
-    const p = dirtMesh.geometry.attributes.position.array;
+    // (each vertex's normal is its carriage's sideways direction: no working normals out again on every frame)
+    const p = dirtMesh.geometry.attributes.position.array, nm = dirtMesh.geometry.attributes.normal.array;
     for (let i = 0; i < dirtCar.length; i++) {
+      _dv.set(Math.sign(dirtBase[i * 3]), 0, 0).transformDirection((dirtCar[i] ? B.rear : B.front).matrixWorld);
+      nm[i * 3] = _dv.x; nm[i * 3 + 1] = _dv.y; nm[i * 3 + 2] = _dv.z;
       _dv.set(dirtBase[i * 3], dirtBase[i * 3 + 1], dirtBase[i * 3 + 2]).applyMatrix4((dirtCar[i] ? B.rear : B.front).matrixWorld);
       p[i * 3] = _dv.x; p[i * 3 + 1] = _dv.y; p[i * 3 + 2] = _dv.z;
     }
-    dirtMesh.geometry.attributes.position.needsUpdate = true; dirtMesh.geometry.computeVertexNormals();
+    dirtMesh.geometry.attributes.position.needsUpdate = true; dirtMesh.geometry.attributes.normal.needsUpdate = true;
   }
   B.setDirt = function (v) { B.dirt = BB.clamp(+v || 0, 0, 1); BB.save.dirt = B.dirt; };
 
