@@ -1587,7 +1587,7 @@
 
   // First wrong try: the seats glow and Mina invites the child to tap and count them.
   async function countTogether(q) {
-    const s = ++seq;
+    const c = card; seq++;
     clearCounting();
     litSum(null);
     card.classList.add('hint', 'counting');
@@ -1596,7 +1596,9 @@
     if (bird) bird.classList.add('talk');
     card.classList.add('wait');
     await say(vmode() ? "Let's count together! Tap each picture and count." : "Let's count together! Tap each friend and count.");
-    if (s !== seq || !card) return;
+    // however the line ended (said, or cut off by a tap on a friend or on the speaker), the buttons work again; only
+    // not on another card. (Not a `seq` check: the speaker moves seq on, and the buttons once stayed off for good.)
+    if (card !== c || q.done || J.teaching) return;
     if (bird) bird.classList.remove('talk');
     card.classList.remove('wait');
   }
