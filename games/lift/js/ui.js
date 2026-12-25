@@ -436,13 +436,14 @@
   U.applyButtonStyle = applyButtonStyle;
 
   // ---------- bubbles over the people (their floor) and counting badges ----------
-  const bubs = new Map(), proj = { x: 0, y: 0, behind: false };
+  const bubs = new Map(), proj = { x: 0, y: 0, behind: false }, seen = new Set();   // (reused every frame: no garbage)
   let marksMap = null;
   U.marksChanged = (m) => { marksMap = m; };
   function updateBubbles() {
     const showDest = mode === 'play' && !card && G.phase !== 'done';
-    const seen = new Set();
-    for (const p of W.people) {
+    seen.clear();
+    for (let i = 0; i < W.people.length; i++) {
+      const p = W.people[i];
       let txt = null, cls = '';
       if (marksMap && marksMap.has(p)) { txt = marksMap.get(p); cls = 'mark'; }
       else if (showDest && p.dest && (p.showDest || G.waiting.includes(p))) { txt = String(p.dest); cls = p.showDest && G.read ? 'big' : ''; }
@@ -450,10 +451,12 @@
       seen.add(p);
       let b = bubs.get(p);
       if (!b) { b = LL.el('div', 'llu-bub', bubLayer); bubs.set(p, b); b._t = ''; b._c = ''; }
-      if (b._t !== txt) { b.textContent = txt; b._t = txt; }
-      if (b._c !== cls) { b.className = 'llu-bub ' + cls; b._c = cls; if (cls !== 'mark') b.style.setProperty('--c', W.doorColor(+txt || 1)); }
+      let measure = false;
+      if (b._t !== txt) { b.textContent = txt; b._t = txt; measure = true; }
+      if (b._c !== cls) { b.className = 'llu-bub ' + cls; b._c = cls; measure = true; if (cls !== 'mark') b.style.setProperty('--c', W.doorColor(+txt || 1)); }
+      if (measure) { b._w = b.offsetWidth; b._h = b.offsetHeight; }       // (measured only when it changes)
       W.project(p.mesh.position.x, W.headY(p) + 0.18, p.mesh.position.z, proj);
-      b.style.transform = `translate(${proj.x - b.offsetWidth / 2}px, ${proj.y - b.offsetHeight - 8}px)`;
+      b.style.transform = `translate(${Math.round(proj.x - b._w / 2)}px, ${Math.round(proj.y - b._h - 8)}px)`;
       b.style.display = proj.behind ? 'none' : '';
     }
     for (const [p, b] of bubs) if (!seen.has(p)) { b.remove(); bubs.delete(p); }

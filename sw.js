@@ -1,4 +1,4 @@
-// Let's Play! service worker: keeps a copy of the hub and the three games so the Home Screen app
+// Let's Play! service worker: keeps a copy of the hub and the four games so the Home Screen app
 // opens without a network. Registered from index.html on https only.
 //
 // Bump APP_VERSION on every release (any change to index.html, games/ or icons/), so the new files are
@@ -33,6 +33,12 @@ const CORE = [
   './games/bus3d/js/main.js',
   './games/grizzly/index.html',
   './games/mrt/index.html',
+  './games/lift/index.html',
+  './games/lift/js/core.js',
+  './games/lift/js/world.js',
+  './games/lift/js/game.js',
+  './games/lift/js/ui.js',
+  './games/lift/js/main.js',
 ];
 // Nice to have (the games' own icons and manifests); skipped quietly if missing.
 const EXTRA = [

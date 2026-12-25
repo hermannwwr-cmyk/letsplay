@@ -546,9 +546,13 @@
   // hub: a value 0..1 that pulls the sky into night (1 = full night), or null
   W.setNightHold = (v) => { W.day.hold = v; applySky(); };
   const cA = new THREE.Color(), cB = new THREE.Color(), cT = new THREE.Color(), cBt = new THREE.Color(), cN = new THREE.Color('#1e2756'), cNb = new THREE.Color('#4a3f80');
-  let lastSkyKey = '';
+  let lastSkyKey = '', lastQ = -1;
   function applySky() {
     const t = W.day.t;
+    // (only when something visible changed: the day moves on in steps of 1/3000, about 0.1 s)
+    const q = Math.round(t * 3000) + (W.day.hold == null ? 0 : 1 + Math.round(W.day.hold * 100)) * 4000 + car.lightOn * 1e6;
+    if (q === lastQ && lastSkyKey) return;
+    lastQ = q;
     let i = 0; while (i < SKY.length - 2 && t > SKY[i + 1][0]) i++;
     const a = SKY[i], b = SKY[i + 1], k = LL.smooth((t - a[0]) / Math.max(1e-6, b[0] - a[0]));
     cT.set(a[1]).lerp(cA.set(b[1]), k); cBt.set(a[2]).lerp(cB.set(b[2]), k);
