@@ -614,6 +614,7 @@
       const fit = Math.min(fw / 7.8, fh / (ry1 - ry0)), big = Math.min(fit, LL.ui.L.small ? 46 : 92);
       rx1 = rx0 + LL.clamp(fw / big, 7.8, 10.9);
     }
+    if (LL.net) rx1 = LL.net.viewX(rx0, rx1, fw / fh * (ry1 - ry0));     // (a friend's lift next door: look a little further right)
     const k = Math.min(fw / (rx1 - rx0), fh / (ry1 - ry0));             // pixels per unit
     const vfov = camera.fov * Math.PI / 180, d = innerHeight / (2 * k * Math.tan(vfov / 2));
     const cx = (rx0 + rx1) / 2, cyy = (ry0 + ry1) / 2;

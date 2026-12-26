@@ -35,9 +35,11 @@ const CORE = [
   './games/mrt/index.html',
   './games/lift/index.html',
   './games/lift/js/core.js',
+  './games/lift/js/buildings.js',
   './games/lift/js/world.js',
   './games/lift/js/game.js',
   './games/lift/js/ui.js',
+  './games/lift/js/net.js',
   './games/lift/js/main.js',
 ];
 // Nice to have (the games' own icons and manifests); skipped quietly if missing.
