@@ -1,8 +1,8 @@
 #!/bin/sh
 # Build a claude.ai Artifact copy of the app into a scratch folder (never inside the repo).
 #   tools/build-artifact.sh main    <dir>   the owner's copy "Let's Play!"  -> <dir>/lets-play.html
-#   tools/build-artifact.sh preview <dir>   "Let's Play! Preview", everything unlocked in the bus garage and
-#                                           the lift's shop (the unlock edits exist only in <dir>; never committed)
+#   tools/build-artifact.sh preview <dir>   "Let's Play! Preview", everything unlocked in the bus garage,
+#                                           the lift's shop and its buildings (the unlock edits exist only in <dir>; never committed)
 # Then publish <dir>/lets-play.html (or lets-play-preview.html) with the game files as supporting files
 # (games/bus3d/index.html, games/bus3d/vendor/three.min.js, games/bus3d/js/*.js, games/grizzly/index.html,
 # games/mrt/index.html, games/lift/index.html, games/lift/js/*.js) at the same paths, with root = <dir>.
@@ -45,4 +45,12 @@ if s.count(a) != 1: sys.exit('lift preview patch no longer matches (fix tools/bu
 s = s.replace(a, "U.owns = (cat, id) => true;   // PREVIEW BUILD ONLY: every decoration unlocked")
 open(f, 'w').write(s)
 PY
-echo "built $OUT/lets-play-preview.html ($(grep -c 'PREVIEW BUILD' "$OUT/games/bus3d/js/depot.js") unlock edits; expect 6; lift shop: $(grep -c 'PREVIEW BUILD' "$OUT/games/lift/js/ui.js"), expect 1)"
+python3 - "$OUT/games/lift/js/buildings.js" <<'PY'
+import sys
+f = sys.argv[1]; s = open(f).read()
+a = "LL.buildingOpen = (b) => LL.callum || b.trips <= (LL.save.trips | 0);"
+if s.count(a) != 1: sys.exit('lift buildings preview patch no longer matches (fix tools/build-artifact.sh)')
+s = s.replace(a, "LL.buildingOpen = (b) => true;   // PREVIEW BUILD ONLY: every building open")
+open(f, 'w').write(s)
+PY
+echo "built $OUT/lets-play-preview.html ($(grep -c 'PREVIEW BUILD' "$OUT/games/bus3d/js/depot.js") unlock edits; expect 6; lift shop: $(grep -c 'PREVIEW BUILD' "$OUT/games/lift/js/ui.js"), expect 1; lift buildings: $(grep -c 'PREVIEW BUILD' "$OUT/games/lift/js/buildings.js"), expect 1)"

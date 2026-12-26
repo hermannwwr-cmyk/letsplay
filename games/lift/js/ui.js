@@ -1,12 +1,14 @@
 /* Little Lift: the screens (DOM over the 3D view).
-   The home screen (title, one big Play button, the Shop tile, the coins; the all-games button in hub mode), the HUD
-   while playing (Home, coins and the trip's stops top left, sound top right, the clock chip in hub mode), the floor
-   panel (always on the right: one column of big buttons 9 at the top to 1 at the bottom, or three rows of three on a
-   short screen; with a little floor display), the floor bubbles and counting badges over the people, the trip-done
-   banner, the decoration shop (try on with one tap, buy with a second), the goodnight overlay. One paper-tile look. */
+   The home screen (title, one big Play button, the four buildings as picture cards, the Shop tile, the coins; the
+   all-games button in hub mode), the HUD while playing (Home, coins and the trip's stops top left, sound top right, the
+   clock chip in hub mode), the floor panel (a button for every floor of the building: columns of ten on the right of a
+   wide screen, rows of five beside or under the view on a phone or an upright screen; 1 always at the bottom; with a
+   little floor display), the floor bubbles and counting badges over the people, the big number for floors above 10, the
+   trip-done banner, the "New building!" card, the decoration shop (try on with one tap, buy with a second), the goodnight
+   overlay. One paper-tile look. */
 (function () {
   'use strict';
-  const LL = window.LL, W = LL.world, G = LL.game, P = LL.P, NF = LL.FLOORS;
+  const LL = window.LL, W = LL.world, G = LL.game, P = LL.P;
   const U = LL.ui = {};
   const FONT = "'Fredoka', ui-rounded, system-ui, sans-serif";
 
@@ -33,6 +35,7 @@
   .llu-dots i.down { border-radius: 4px; }
   @keyframes llu-now { 50% { transform: scale(1.25); } }
   .llu-hud.off, .llu-panel.off, .llu-home.off { display: none; }
+  .llu-hud .llu-top { right: var(--tr, var(--sr)); }          /* (left of a panel that uses the whole height) */
   /* narrow screens: the trip's dots hang under the coins, the tiles are a little smaller */
   html.narrow .llu-dots { position: absolute; left: calc(var(--bh) + 10px); top: calc(var(--bh) + 8px); height: 26px; padding: 0 8px; gap: 4px; border-radius: 13px; }
   html.narrow .llu-dots i { width: 13px; height: 13px; }
@@ -43,12 +46,13 @@
   html.narrow .llu-mid .llu-clock, html.narrow .llu-home .llu-clock { height: 40px; font-size: 21px; padding: 0 12px 0 8px; margin-top: 0; }
   html.narrow .llu-clock svg { width: 26px; height: 26px; }
   html.narrow .llu-home .llu-clock { position: absolute; left: 50%; top: calc(var(--bh) + 8px); transform: translateX(-50%); }
-  html.narrow .llu-title { top: calc(var(--st) + var(--bh) + 56px); }
+  html.narrow .llu-home:not(.wide) .llu-title { top: calc(var(--st) + var(--bh) + 56px); }
   /* the floor panel */
-  .llu-panel { position: absolute; z-index: 9; right: var(--sr); top: var(--pt); display: grid; gap: var(--pg); padding: 10px; box-sizing: border-box;
+  .llu-panel { position: absolute; z-index: 9; right: var(--pr); top: var(--pt); display: grid; gap: var(--pg); padding: 10px; box-sizing: border-box;
     background: #e9e0f4; border-radius: 26px; box-shadow: inset -4px -5px 0 #cbbde0, 0 6px 0 rgba(80,50,110,.18); pointer-events: auto;
     transition: transform .35s cubic-bezier(.3,1.2,.5,1), opacity .3s; }
   .llu-panel.tuck { transform: translateX(calc(100% + 30px)); opacity: 0; pointer-events: none; }
+  .llu-panel.low.tuck { transform: translateY(calc(100% + 30px)); }
   .llu-disp { grid-column: 1 / -1; height: var(--dh); border-radius: 14px; background: #3a2a3c; color: #ffd45c; display: flex; align-items: center;
     justify-content: center; gap: 6px; font: 700 calc(var(--dh) * .7)/1 ${FONT}; box-shadow: inset 0 -3px 0 rgba(0,0,0,.3); }
   .llu-disp .ar { width: calc(var(--dh) * .5); height: calc(var(--dh) * .5); opacity: 0; transition: opacity .2s, transform .2s; }
@@ -57,6 +61,8 @@
   .llu-fb { width: var(--fb); height: var(--fb); border: none; padding: 0; border-radius: 50%; cursor: pointer; touch-action: manipulation; position: relative;
     font: 700 calc(var(--fb) * .52)/1 ${FONT}; color: #6f47a8; background: #fff6e0;
     box-shadow: inset -4px -5px 0 rgba(217,181,127,.5), 0 0 0 4px #b9a6d6, 0 5px 0 4px rgba(80,50,110,.2); transition: transform .12s, background .2s; }
+  .llu-fb.hi { background: #ffe9b8; color: #a3541c; }          /* 11-20: the second ten, on honey paper */
+  .llu-fb.two { font-size: calc(var(--fb) * .47); }
   .llu-fb.pressed { transform: translateY(3px) scale(.96); }
   .llu-fb.target { background: #ffd45c; color: #fff; text-shadow: 0 2px 0 #d98700; box-shadow: inset -4px -5px 0 rgba(217,135,0,.35), 0 0 0 4px #ffb81f, 0 0 22px 6px rgba(255,212,92,.9); }
   .llu-fb.glow { animation: llu-glow .8s ease-in-out infinite alternate; }
@@ -81,24 +87,79 @@
   .llu-bub.mark { background: #ff6b5c; color: #fff; box-shadow: 0 3px 0 #c84a3c; }
   .llu-bub.mark::after { display: none; }
   html.short .llu-bub.mark { min-width: 26px; height: 26px; line-height: 26px; font-size: 19px; padding: 0 4px; }
-  .llu-bub.big { min-width: 44px; height: 44px; line-height: 44px; font-size: 30px; border-radius: 22px; }
+  .llu-bub.big { min-width: 46px; height: 46px; line-height: 46px; font-size: 32px; border-radius: 23px; padding: 0 8px; }
   /* home screen */
   .llu-home { position: absolute; inset: 0; pointer-events: none; z-index: 12; }
   .llu-title { position: absolute; left: 50%; top: calc(var(--st) + 6px); transform: translateX(-50%); display: flex; gap: .02em; white-space: nowrap;
     font: 700 var(--tf)/1.05 ${FONT}; letter-spacing: .01em; }
   .llu-title span { color: var(--c); text-shadow: 0 .05em 0 var(--cd), 0 .1em 0 rgba(255,255,255,.9), 0 .16em .12em rgba(60,40,80,.25); display: inline-block; animation: llu-bob 2.6s ease-in-out infinite; }
   .llu-title span.sp { width: .3em; }
+  .llu-home.wide .llu-title { left: calc(var(--hw) / 2 + var(--sl)); top: var(--ht); width: min-content; white-space: normal; display: block; text-align: center; line-height: .98; }
+  .llu-home.wide .llu-title span.sp { display: block; width: 0; height: 0; }
+  .llu-title .word { white-space: nowrap; display: inline-block; }
   @keyframes llu-bob { 50% { transform: translateY(-.06em) rotate(-2deg); } }
   .llu-play { position: absolute; left: 50%; bottom: calc(var(--sb) + 8px); transform: translateX(-50%); pointer-events: auto; border: none; cursor: pointer;
     display: flex; align-items: center; gap: 14px; padding: 0 40px 0 26px; height: var(--pb); border-radius: calc(var(--pb) / 2); touch-action: manipulation;
     background: #5cb85c; color: #fff; font: 700 calc(var(--pb) * .48)/1 ${FONT}; text-shadow: 0 3px 0 #3f913f;
     box-shadow: inset -6px -7px 0 rgba(0,0,0,.12), 0 8px 0 #3f913f, 0 12px 18px rgba(40,80,40,.25); animation: llu-pbob 2.2s ease-in-out infinite; }
+  .llu-home.wide .llu-play { left: calc(var(--hw) / 2 + var(--sl)); bottom: auto; top: var(--hp); }
   .llu-play svg { width: calc(var(--pb) * .55); height: calc(var(--pb) * .55); }
   .llu-play.pressed { translate: 0 4px; }
   @keyframes llu-pbob { 50% { translate: 0 -4px; } }
   .llu-shopt { position: absolute; left: var(--sl); bottom: var(--sb); width: calc(var(--bh) * 1.35); height: calc(var(--bh) * 1.35); font-size: 17px; z-index: 2; }
   .llu-shopt.ready { animation: llu-ready 1.4s ease-in-out infinite; }
   @keyframes llu-ready { 50% { box-shadow: inset -3px -4px 0 rgba(217,181,127,.45), 0 0 0 5px #ffd45c, 0 0 18px #ffb81f; } }
+  /* the buildings: picture cards on the home screen */
+  .llu-places { position: absolute; right: var(--sr); top: var(--ct); display: grid; grid-template-columns: repeat(var(--cc), var(--cw)); gap: var(--cg); }
+  .llu-bcard { position: relative; width: var(--cw); height: var(--ch); box-sizing: border-box; padding: 0; border: none; cursor: pointer; pointer-events: auto; touch-action: manipulation;
+    display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; border-radius: 20px; background: #fff6e0; color: #4a3424; font: 700 var(--cf)/1.02 ${FONT};
+    box-shadow: inset -3px -4px 0 rgba(217,181,127,.45), 0 5px 0 rgba(120,80,40,.18); transition: transform .15s; }
+  .llu-bcard .pic { position: relative; width: var(--cp); height: var(--cp); border-radius: 14px; overflow: hidden; background: linear-gradient(#a9dcf5, #e4f5ff); flex: none; }
+  .llu-bcard .pic svg { width: 100%; height: 100%; display: block; }
+  .llu-bcard.pressed { transform: translateY(3px) scale(.97); }
+  .llu-bcard.on { box-shadow: inset 0 0 0 5px #19a79b, 0 5px 0 rgba(120,80,40,.18); }
+  .llu-bcard.on::after { content: ''; position: absolute; left: -7px; top: -7px; width: 28px; height: 28px; border-radius: 50%; background: #19a79b url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' stroke='white' stroke-width='3.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/74% no-repeat; box-shadow: 0 2px 0 #127a71; }
+  .llu-bcard.new { animation: llu-new 1.3s ease-in-out infinite; }
+  @keyframes llu-new { 50% { box-shadow: inset -3px -4px 0 rgba(217,181,127,.45), 0 0 0 5px #ffd45c, 0 0 20px #ffb81f; } }
+  .llu-bcard .spark { position: absolute; left: -10px; top: -11px; width: 34px; height: 34px; display: none; }
+  .llu-bcard.new .spark { display: block; animation: llu-now 1.2s ease-in-out infinite; }
+  .llu-bcard.locked { background: #efe6d6; }
+  .llu-bcard.locked .pic svg.art, .llu-bcard.locked .pic > svg { filter: grayscale(.75); opacity: .5; }
+  .llu-bcard .lock { position: absolute; left: 50%; top: 50%; width: 46%; height: 46%; transform: translate(-50%, -50%); display: none; }
+  .llu-bcard.locked .lock { display: block; }
+  .llu-bcard .lock svg { filter: none !important; opacity: 1 !important; }
+  .llu-bcard.no .lock { animation: llu-lock .5s; }
+  @keyframes llu-lock { 20%, 60% { transform: translate(-50%, -50%) rotate(-12deg); } 40%, 80% { transform: translate(-50%, -50%) rotate(12deg); } }
+  .llu-left { display: none; grid-template-columns: repeat(5, auto); gap: 3px 4px; justify-content: center; }
+  .llu-bcard.locked .llu-left { display: grid; } .llu-bcard.locked .nm { display: none; }
+  .llu-left i { width: var(--cs, 12px); height: var(--cs, 12px); border-radius: 50%; background: #ffb81f; box-shadow: inset -1.5px -2px 0 #d98700; }
+  .llu-bcard.no .llu-left i { animation: llu-count .45s calc(var(--i) * .13s) both; }
+  @keyframes llu-count { 50% { transform: scale(1.6); } }
+  /* "New building!" after the trip that opens one */
+  .llu-newb { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 30; pointer-events: auto; background: #fff6e0; border: 5px solid #ffb81f; border-radius: 34px;
+    padding: 0 26px 20px; display: flex; flex-direction: column; align-items: center; gap: 12px; box-shadow: 0 9px 0 rgba(120,80,40,.2); font-family: ${FONT}; animation: llu-bin .5s cubic-bezier(.2,1.5,.5,1); }
+  .llu-newb h2 { margin: -22px 0 0; font: 700 38px/1 ${FONT}; color: #fff; background: #ff6b5c; padding: 9px 26px 11px; border-radius: 18px; text-shadow: 0 3px 0 #c84a3c; box-shadow: 0 4px 0 #c84a3c; white-space: nowrap; }
+  .llu-newb .art { width: min(44vh, 56vw, 300px); height: min(44vh, 56vw, 300px); border-radius: 24px; overflow: hidden; background: linear-gradient(#a9dcf5, #e4f5ff); animation: llu-stamp .7s cubic-bezier(.2,1.5,.5,1); }
+  .llu-newb svg { display: block; width: 100%; height: 100%; }
+  .llu-newb .nm { font: 700 32px/1 ${FONT}; color: #3a2a3c; }
+  .llu-newb .row { display: flex; gap: 16px; align-items: center; }
+  .llu-newb .go { white-space: nowrap; height: 84px; padding: 0 34px 0 22px; border: none; border-radius: 42px; background: #5cb85c; color: #fff; font: 700 36px/1 ${FONT}; text-shadow: 0 3px 0 #3f913f; display: flex; align-items: center; gap: 10px; cursor: pointer; touch-action: manipulation;
+    box-shadow: inset -6px -7px 0 rgba(0,0,0,.12), 0 7px 0 #3f913f; animation: llu-pbob 2.2s ease-in-out infinite; }
+  .llu-newb .go svg { width: 44px; height: 44px; }
+  .llu-newb .stay { width: 84px; height: 84px; font-size: 15px; } .llu-newb .stay .mini { width: 54px; height: 54px; border-radius: 10px; overflow: hidden; background: #cdeafa; }
+  .llu-newb .side { display: contents; }
+  @media (max-width: 480px) { .llu-newb { padding: 0 18px 18px; } .llu-newb .go { font-size: 30px; padding: 0 24px 0 14px; } .llu-newb .go svg { width: 38px; height: 38px; } }
+  @media (max-height: 520px) { .llu-newb { display: grid; grid-template-columns: auto auto; justify-items: center; gap: 12px 26px; } .llu-newb h2 { grid-column: 1 / 3; } .llu-newb .art { width: 200px; height: 200px; }
+    .llu-newb .side { display: flex; flex-direction: column; gap: 26px; align-items: center; } .llu-newb .go { font-size: 30px; padding: 0 24px 0 14px; } .llu-newb .row { gap: 12px; } }
+  /* the big number when the lift stops above floor 10: a full ten and the rest, to see */
+  .llu-big { position: absolute; z-index: 7; pointer-events: none; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 6px 20px 10px 18px; background: #fff6e0; border-radius: 26px;
+    border: 5px solid var(--c); box-shadow: 0 7px 0 rgba(120,80,40,.2); font: 700 var(--bf)/1 ${FONT}; color: var(--c); animation: llu-pop2 .45s cubic-bezier(.2,1.6,.5,1); }
+  @keyframes llu-pop2 { from { transform: translateX(-50%) scale(.3); opacity: 0; } }
+  .llu-big.out { opacity: 0; transition: opacity .25s; }
+  .llu-big .tens { display: flex; gap: calc(var(--bf) * .12); }
+  .llu-big .ten { display: grid; grid-template-columns: repeat(2, 1fr); gap: calc(var(--bf) * .04); }
+  .llu-big .ten i { width: calc(var(--bf) * .15); height: calc(var(--bf) * .15); border-radius: 50%; background: #eadfca; }
+  .llu-big .ten.a i { background: #8e62c8; } .llu-big .ten.b i.on { background: #ff6b5c; }
   /* the shared "all games" button (hub mode, home screen), with its word on a little tag */
   .llu-exit { position: relative; width: 64px; height: 64px; padding: 0; border-radius: 50%; flex: none;
     background: #fff6e0; border: 3px solid #d9b57f; box-sizing: border-box; pointer-events: auto; cursor: pointer; touch-action: manipulation;
@@ -142,6 +203,8 @@
   .llu-path .cup { width: 58px; height: 58px; }
   .llu-path .cup.win { animation: llu-win .9s ease-in-out infinite alternate; filter: drop-shadow(0 0 10px #ffd45c); }
   @keyframes llu-win { to { transform: scale(1.15) rotate(6deg); } }
+  .llu-banner .next { display: flex; align-items: center; gap: 8px; } .llu-banner .next .pic { position: relative; width: 50px; height: 50px; border-radius: 10px; overflow: hidden; background: #cdeafa; }
+  .llu-banner .next .pic > svg { width: 100%; height: 100%; opacity: .55; filter: grayscale(.6); } .llu-banner .next .lock { position: absolute; left: 25%; top: 25%; width: 50%; height: 50%; } .llu-banner .next .llu-left { display: flex; --cs: 16px; }
   .llu-banner .coins { display: flex; align-items: center; gap: 6px; font: 700 30px/1 ${FONT}; color: #3a2a3c; }
   .llu-banner .coins canvas { width: 38px; height: 38px; }
   /* small cards */
@@ -220,6 +283,7 @@
     yes: '<svg viewBox="0 0 48 48"><path d="M10 25l9 9 19-20" stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     no: '<svg viewBox="0 0 48 48"><path d="M13 13l22 22M35 13L13 35" stroke="#fff" stroke-width="7" stroke-linecap="round"/></svg>',
     arrow: '<svg viewBox="0 0 24 24"><path d="M12 3 L21 14 H15 V21 H9 V14 H3 Z" fill="#ffd45c"/></svg>',
+    lock: '<svg viewBox="0 0 48 48"><path d="M14 23v-7a10 10 0 0 1 20 0v7" stroke="#8a7a9a" stroke-width="6" fill="none"/><rect x="9" y="21" width="32" height="24" rx="6" fill="#d98700"/><rect x="8" y="20" width="31" height="23" rx="6" fill="#ffc93a"/><circle cx="23.5" cy="29.5" r="4" fill="#8a5a10"/><rect x="21.7" y="30" width="3.6" height="8" rx="1.8" fill="#8a5a10"/></svg>',
     star: '<svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7z" fill="#ffb81f" stroke="#d98700" stroke-width="1.2" stroke-linejoin="round"/></svg>',
     cup: (win) => `<svg class="cup${win ? ' win' : ''}" viewBox="0 0 48 48"><path d="M14 8h20v8a10 10 0 0 1-20 0z" fill="${win ? '#ffd45c' : '#e9cf8f'}" stroke="${win ? '#d98700' : '#c9ac6a'}" stroke-width="2"/><path d="M14 11H8a6 6 0 0 0 6 8M34 11h6a6 6 0 0 1-6 8" stroke="${win ? '#d98700' : '#c9ac6a'}" stroke-width="2.5" fill="none"/><rect x="21" y="26" width="6" height="7" fill="${win ? '#ffb81f' : '#d9bf80'}"/><rect x="14" y="33" width="20" height="7" rx="2" fill="${win ? '#8e62c8' : '#b9a6d6'}"/></svg>`,
   };
@@ -242,9 +306,12 @@
   };
 
   // ---------- layout ----------
-  // Works upright and sideways: the panel is always on the right; the question card sits bottom left (sideways) or
-  // along the bottom (upright). On upright screens and phones the panel tucks away while a question is on.
-  const L = { w: 0, h: 0, bh: 64, top: 80, tall: false, short: false, grid: false, fb: 70, panel: { x0: 0, y0: 0, x1: 0, y1: 0 }, tuck: false };
+  // Works upright and sideways. The floor panel (L.mode): 'col' = columns of ten on the right, the whole height of the
+  // screen (a tablet held sideways; the top bar ends left of it), 'grid' = rows of five on the right under the top bar (a
+  // phone held sideways), 'low' = rows of five along the bottom (every upright screen). Low numbers are always at the
+  // bottom, and 11 stands beside (or above) 1. The question card sits bottom left (sideways) or along the bottom
+  // (upright); where it needs the panel's room the panel tucks away while a question is on.
+  const L = { w: 0, h: 0, bh: 64, top: 80, tall: false, short: false, mode: 'col', fb: 70, chips: { right: 0, top: 0 }, panel: { x0: 0, y0: 0, x1: 0, y1: 0 }, tuck: false };
   U.L = L;
   let probe;
   function insets() {
@@ -263,45 +330,79 @@
     L.top = s.t + L.bh + (L.narrow ? 40 : 10);
     L.short = h < 560 && w > h;
     L.tall = h > w && w < 1100;
-    L.grid = L.short;
-    const dh = L.small ? 34 : 44, gap = L.small ? 6 : 8;
-    let fb;
-    if (L.grid) fb = LL.clamp((h - L.top - s.b - 24 - dh - 3 * gap) / 3, 48, 64);
-    else fb = LL.clamp(Math.min((h - L.top - s.b - 24 - dh - 9 * gap) / 9, L.tall ? w * 0.15 : 99), 44, 84);
-    L.fb = Math.floor(fb);
-    const cols = L.grid ? 3 : 1, rows = L.grid ? 3 : 9;
-    const pw = cols * L.fb + (cols - 1) * gap + 20 + 8, ph = dh + rows * L.fb + rows * gap + 20 + 8;
-    const top = Math.max(L.top, L.top + (h - L.top - s.b - ph) / 2);
-    L.panel = { x0: w - s.r - pw, y0: top, x1: w - s.r, y1: top + ph };
+    const nf = LL.topFloor(W.building), dh = L.small ? 32 : 42, gap = L.small ? 8 : 9, pad = 20;      // (pad: the panel's own edges)
+    const five = nf === 9 ? 3 : 5;                                  // (Callum's nine floors: rows of three, bigger)
+    let cols, rows, fb, pw, ph, top, x1 = w - s.r;
+    L.mode = h >= w ? 'low' : L.short ? 'grid' : 'col';
+    if (L.mode === 'col') {
+      rows = Math.min(10, nf); cols = Math.ceil(nf / 10);
+      fb = Math.min((h - s.t - s.b - pad - dh - rows * gap) / rows, 80);
+      if (fb < 46) L.mode = 'grid';
+    }
+    if (L.mode !== 'col') { cols = five; rows = Math.ceil(nf / cols); }
+    if (L.mode === 'grid') fb = LL.clamp(Math.min((h - L.top - s.b - pad - dh - rows * gap) / rows, (w * 0.43 - pad - (cols - 1) * gap) / cols), 40, 68);
+    if (L.mode === 'low') fb = LL.clamp(Math.min((w - s.l - s.r - pad - (cols - 1) * gap) / cols, (h * 0.42 - pad - dh - rows * gap) / rows), 40, L.small ? 76 : 84);
+    L.fb = Math.floor(fb); L.cols = cols; L.rows = rows;
+    pw = cols * L.fb + (cols - 1) * gap + pad; ph = dh + rows * L.fb + rows * gap + pad;
+    if (L.mode === 'col') top = s.t + Math.max(0, (h - s.t - s.b - ph) / 2);
+    else if (L.mode === 'grid') top = Math.max(L.top, L.top + (h - L.top - s.b - ph) / 2);
+    else { top = h - s.b - ph; x1 = (w + pw) / 2; }
+    L.panel = { x0: x1 - pw, y0: top, x1, y1: top + ph };
+    // the top bar's right end, and where a strip of small chips can hang under Sound and Music (net.js)
+    const tr = L.mode === 'col' ? w - L.panel.x0 + 12 : s.r;
+    L.chips.right = L.mode === 'grid' ? w - L.panel.x0 + 10 : tr; L.chips.top = L.top;
     const root = document.documentElement.style;
     root.setProperty('--bh', L.bh + 'px');
     if (panelEl) {
       panelEl.style.setProperty('--fb', L.fb + 'px'); panelEl.style.setProperty('--dh', dh + 'px'); panelEl.style.setProperty('--pg', gap + 'px');
-      panelEl.style.setProperty('--pt', top + 'px');
+      panelEl.style.setProperty('--pt', top + 'px'); panelEl.style.setProperty('--pr', (w - x1) + 'px');
+      hud.style.setProperty('--tr', tr + 'px');
+      panelEl.classList.toggle('low', L.mode === 'low');
       panelEl.style.gridTemplateColumns = `repeat(${cols}, ${L.fb}px)`;
       layoutButtons();
     }
-    if (homeEl) {
-      homeEl.style.setProperty('--tf', LL.clamp(Math.min(w * 0.11, h * 0.12), 40, 100) + 'px');
-      homeEl.style.setProperty('--pb', (L.small ? 72 : 92) + 'px');
-    }
-    placeTitle();
+    layoutHome();
     if (card) { tuck(); placeCard(card); G.cardResized(); }         // (the screen was turned with a question on)
     if (shopEl) layoutShop();
   };
-  // The title sits in the middle. Where the coins and the clock are in its way: upright it goes on its own row under
-  // them, sideways it moves right (and shrinks if it must). Narrow screens always give it its own row (CSS).
-  let titleEl = null, homeLeft = null, homeRight = null, titleRow = false;
-  function placeTitle() {
-    if (!titleEl) return;
-    titleEl.style.left = titleEl.style.top = titleEl.style.fontSize = ''; titleRow = false;
-    if (L.narrow || !homeLeft.offsetWidth) return;
-    const x0 = homeLeft.getBoundingClientRect().right + 14, x1 = homeRight.getBoundingClientRect().left - 14;
-    let tw = titleEl.offsetWidth;
-    if (L.w / 2 - tw / 2 >= x0 && L.w / 2 + tw / 2 <= x1) return;
-    if (L.h > L.w) { titleRow = true; titleEl.style.top = (L.s.t + L.bh + 30) + 'px'; return; }
-    if (tw > x1 - x0) { titleEl.style.fontSize = Math.floor(parseFloat(getComputedStyle(titleEl).fontSize) * (x1 - x0) / tw) + 'px'; tw = titleEl.offsetWidth; }
-    titleEl.style.left = LL.clamp(L.w / 2, x0 + tw / 2, Math.max(x0 + tw / 2, x1 - tw / 2)) + 'px';
+  // The home screen. Sideways: the title in two lines with Play under it on the left, the building in the middle from top
+  // to bottom, the four building cards two by two on the right. Upright: the title on top, the building, the cards in a
+  // column beside it, Play at the bottom. (The title keeps clear of the coins and the clock.)
+  let titleEl = null, homeLeft = null, homeRight = null, titleRow = false, placesEl = null, playEl = null;
+  const H0 = { x0: 0, x1: 0, y0: 0, y1: 0 };       // the building's part of the home screen
+  function layoutHome() {
+    if (!homeEl || !titleEl) return;
+    const w = L.w, h = L.h, s = L.s, wide = L.wide = w > h, st = homeEl.style, px = (k, v) => st.setProperty(k, Math.round(v) + 'px');
+    homeEl.classList.toggle('wide', wide);
+    const pb = L.small ? 72 : 92, under = s.t + L.bh + 14;          // (under the top bar)
+    px('--pb', pb);
+    titleEl.style.left = titleEl.style.top = ''; titleRow = false;
+    let cw, ch, cg = L.small ? 10 : 14, ct;
+    if (wide) {
+      const tag = L.small && LL.HUB;                                // (clear of the all-games button's "Home" tag)
+      const tf = LL.clamp(Math.min(w * 0.1, h * (tag ? 0.14 : 0.155)), 44, 128);
+      px('--tf', tf);
+      const hw = Math.max(titleEl.offsetWidth, playEl.offsetWidth) + 20, block = tf * 1.96 + pb + 26, foot = L.bh * 1.35 + s.b + 14;
+      const ht = LL.clamp(under + (h - under - foot - block) / 2, under + (tag ? 14 : L.small ? -6 : 0), h);
+      px('--hw', hw); px('--ht', ht); px('--hp', Math.min(ht + tf * 1.96 + (L.small ? 12 : 30), h - s.b - pb - 8));
+      cw = LL.clamp(w * 0.128, 88, 172); ch = Math.min(cw * 1.2, (h - under - s.b - cg - 6) / 2); st.setProperty('--cc', 2);
+      ct = under + Math.max(0, (h - under - s.b - 2 * ch - cg) / 2);
+      H0.x0 = s.l + hw + 6; H0.x1 = w - s.r - 2 * cw - cg - 12; H0.y0 = s.t; H0.y1 = h - 8;
+    } else {
+      const tf = LL.clamp(Math.min(w * 0.11, h * 0.12), 40, 100);
+      px('--tf', tf);
+      if (!L.narrow && homeLeft.offsetWidth) {                      // the coins or the clock in its way: its own row under them
+        const x0 = homeLeft.getBoundingClientRect().right + 14, x1 = homeRight.getBoundingClientRect().left - 14, tw = titleEl.offsetWidth;
+        if (w / 2 - tw / 2 < x0 || w / 2 + tw / 2 > x1) { titleRow = true; titleEl.style.top = (s.t + L.bh + 30) + 'px'; }
+      }
+      H0.y0 = s.t + (L.narrow ? L.bh + 50 : titleRow ? L.bh + 24 : 0) + tf * 1.25 + 10; H0.y1 = h - s.b - pb - 20;
+      cw = LL.clamp(w * 0.25, 84, 176); ch = Math.min(cw * 1.2, (H0.y1 - H0.y0 - 3 * cg - 6) / 4); st.setProperty('--cc', 1);
+      ct = H0.y0 + 4 + Math.max(0, (H0.y1 - H0.y0 - 4 * ch - 3 * cg) / 2);
+      H0.x0 = s.l; H0.x1 = w - s.r - cw - 12;
+    }
+    px('--cw', cw); px('--ch', ch); px('--cg', cg); px('--ct', ct);
+    const cf = LL.clamp(cw * 0.125, 12, 20), cs = LL.clamp(cw * 0.085, 8, 13);
+    px('--cf', cf); px('--cs', cs); px('--cp', Math.min(cw - 14, ch - Math.max(cf * 2, cs * 3 + 6) - 14));
   }
   U.cardClass = () => (L.tall ? 'tall' : L.short ? 'short' : '');
   // the question card: sizes for the screen, and where it sits
@@ -329,23 +430,22 @@
     tuck();
     if (c) placeCard(c);
   };
-  function tuck() { L.tuck = !!card && (L.tall || L.short || L.w < 960); if (panelEl) panelEl.classList.toggle('tuck', L.tuck); }
+  function tuck() { L.tuck = !!card && (L.mode !== 'col' || L.w < 960); if (panelEl) panelEl.classList.toggle('tuck', L.tuck); }
   // The part of the screen the 3D view should use (the camera fits its subject into it: world.js)
   const box = { x0: 0, y0: 0, x1: 0, y1: 0 };      // (one object, reused every frame)
   const setBox = (x0, y0, x1, y1) => { box.x0 = x0; box.y0 = y0; box.x1 = x1; box.y1 = y1; return box; };
   U.free = function () {
-    if (mode === 'home') return setBox(L.s.l, homeTitleBottom(), L.w - L.s.r, L.h - L.s.b - (L.small ? 92 : 118));
+    if (mode === 'home') return setBox(H0.x0, H0.y0, H0.x1, H0.y1);
     if (mode === 'shop' && shopEl) {
       if (shopEl.classList.contains('side')) return setBox(L.s.l, L.s.t, L.shopX - 10, L.h - L.s.b);
       return setBox(L.s.l, L.s.t, L.w - L.s.r, L.shopY - 10);
     }
-    if (mode === 'night') return setBox(0, 0, L.w, L.h);
-    const x1 = L.tuck ? L.w - L.s.r : L.panel.x0 - 8;
-    let y1 = L.h - L.s.b;
+    if (mode === 'night' || mode === 'move') return setBox(0, 0, L.w, L.h);
+    const low = L.mode === 'low', x1 = L.tuck || low ? L.w - L.s.r : L.panel.x0 - 8;
+    let y1 = low && !L.tuck ? L.panel.y0 - 6 : L.h - L.s.b;
     if (card) y1 = cardTop - 6;
     return setBox(L.s.l, L.top, x1, Math.max(L.top + 60, y1));
   };
-  function homeTitleBottom() { return L.s.t + (L.narrow ? L.bh + 50 : titleRow ? L.bh + 24 : 0) + LL.clamp(Math.min(L.w * 0.11, L.h * 0.12), 40, 100) * 1.25 + 10; }
 
   // ---------- init ----------
   let mode = 'home';
@@ -371,8 +471,8 @@
     panelEl = LL.el('div', 'llu-panel off', U.root);
     dispEl = LL.el('div', 'llu-disp', panelEl);
     dispUp = LL.el('span', 'ar', dispEl, ICON.arrow); dispNum = LL.el('span', '', dispEl, '1'); dispDn = LL.el('span', 'ar dn', dispEl, ICON.arrow);
-    for (let f = 1; f <= NF; f++) {
-      const b = LL.el('button', 'llu-fb', null, `<svg class="shape" viewBox="0 0 100 100"></svg><span class="lbl">${f}</span>`);
+    for (let f = 1; f <= 20; f++) {
+      const b = LL.el('button', 'llu-fb' + (f > 9 ? ' two' : '') + (f > 10 ? ' hi' : ''), null, `<svg class="shape" viewBox="0 0 100 100"></svg><span class="lbl">${f}</span>`);
       b.dataset.f = f; b.setAttribute('aria-label', 'Floor ' + f);
       LL.tap(b, () => pressFloor(f, b));
       fbEls[f] = b;
@@ -383,9 +483,11 @@
     // the home screen
     homeEl = LL.el('div', 'llu-home', U.root);
     const title = titleEl = LL.el('div', 'llu-title', homeEl);
+    let word = LL.el('div', 'word', title);
     const TC = ['#ff6b5c', '#f5a623', '#5cb85c', '#4fa3e0', '#8e62c8', '#ff8fab'];
     'Little Lift'.split('').forEach((ch, i) => {
-      const s = LL.el('span', ch === ' ' ? 'sp' : '', title, ch === ' ' ? '' : ch);
+      const s = LL.el('span', ch === ' ' ? 'sp' : '', ch === ' ' ? title : word, ch === ' ' ? '' : ch);
+      if (ch === ' ') word = LL.el('div', 'word', title);
       const c = TC[i % TC.length]; s.style.setProperty('--c', c); s.style.setProperty('--cd', LL.dark(c, 0.3)); s.style.animationDelay = (i * 0.12) + 's';
     });
     const homeTop = LL.el('div', 'llu-top', homeEl), hl = LL.el('div', 'llu-grp', homeTop), hr = LL.el('div', 'llu-grp', homeTop);
@@ -402,12 +504,15 @@
     const s2 = tile(hr, '', 'Sound', () => LL.audio.setSound(!LL.audio.mute, LL.audio.music, true)); s2.classList.add('llu-snd');
     const m2 = tile(hr, '', 'Music', () => LL.audio.setSound(LL.audio.mute, !LL.audio.music, true)); m2.classList.add('llu-snd');
     homeSound = [s2, m2]; syncSound();
-    const play = LL.el('button', 'llu-play', homeEl, ICON.play + '<span>Play</span>');
+    const play = playEl = LL.el('button', 'llu-play', homeEl, ICON.play + '<span>Play</span>');
     play.setAttribute('aria-label', 'Play');
     LL.tap(play, () => U.startPlay());
     shopTile = tile(homeEl, ICON.shop, 'Shop', () => U.openShop());
     shopTile.classList.add('llu-shopt');
+    buildCards();
     LL.on('coins:changed', (n) => { coinsNum.textContent = n; coinsEl.classList.remove('bump'); void coinsEl.offsetWidth; coinsEl.classList.add('bump'); syncShopTile(); });
+    LL.on('trip:done', syncCards);
+    LL.on('building:changed', () => { U.layout(); syncCards(); dispNum.textContent = '1'; dispUp.classList.remove('on'); dispDn.classList.remove('on'); applyButtonStyle(LL.look().buttons); });
     LL.on('trip:start', syncDots); LL.on('trip:progress', syncDots); LL.on('trip:stopped', syncDots); LL.on('trip:end', syncDots);
     applyButtonStyle(LL.look().buttons);
     U.layout();
@@ -441,20 +546,109 @@
     if (shopTile) shopTile.classList.toggle('ready', can);
   }
 
+  // ---------- the buildings: picture cards on the home screen ----------
+  // Open ones have their name, locked ones a padlock and a dot for every trip still to go (in rows of five). Every tap
+  // is spoken. A newly opened one glows until it has been visited. (The top right corner of a card is net.js's.)
+  const cardEls = {};
+  function dotsHtml(n) { let s = ''; for (let i = 0; i < n; i++) s += `<i style="--i:${i}"></i>`; return s; }
+  const tripsLeft = (b) => Math.max(0, b.trips - (LL.save.trips | 0));
+  function buildCards() {
+    placesEl = LL.el('div', 'llu-places', homeEl);
+    for (const b of W.BUILDINGS) {
+      const c = cardEls[b.id] = LL.el('button', 'llu-bcard', placesEl, `<span class="pic">${LL.buildingPic(b.id)}<span class="lock">${ICON.lock}</span></span><span class="nm">${b.name}</span><span class="llu-left"></span><span class="spark">${ICON.star}</span>`);
+      c.dataset.b = b.id;
+      LL.tap(c, () => tapCard(b, c));
+    }
+    syncCards();
+  }
+  function syncCards() {
+    for (const b of W.BUILDINGS) {
+      const c = cardEls[b.id], open = LL.buildingOpen(b), left = open ? 0 : tripsLeft(b);
+      c.classList.toggle('locked', !open); c.classList.toggle('on', b === W.building);
+      c.classList.toggle('new', open && b.trips > 0 && !LL.callum && b !== W.building && !LL.save.seen['b:' + b.id]);
+      c.classList.remove('no');
+      c.querySelector('.llu-left').innerHTML = dotsHtml(left);
+      c.setAttribute('aria-label', open ? b.name : `${b.name}: ${LL.pl(left, 'more trip', 'more trips')} to open`);
+    }
+  }
+  function tapCard(b, c) {
+    if (mode !== 'home') return;
+    if (!LL.buildingOpen(b)) {
+      LL.sfx.tick(); c.classList.remove('no'); void c.offsetWidth; c.classList.add('no');
+      say(`${LL.pl(tripsLeft(b), 'more trip', 'more trips')} to open ${b.the}!`);
+      return;
+    }
+    if (b !== W.building) { goTo(b.id); LL.sfx.whoosh(); } else LL.sfx.pop();
+    say(b.name + '!');
+  }
+  function goTo(id) {
+    if (!LL.callum) LL.save.seen['b:' + id] = true;                 // (setBuilding saves)
+    W.setBuilding(id); W.popUp();
+  }
+  // After a trip opened a building and the child tapped "Let's go!": the new place pops up in a wide shot, then the
+  // camera swings down to the lift and the first trip there starts.
+  U.moveTo = function (id) {
+    mode = 'move';
+    hud.classList.add('off'); panelEl.classList.add('off');
+    W.view = 'home'; LL.sfx.whoosh();
+    goTo(id); W.snapCamera();
+    say(W.building.name + '!');
+    LL.later(2600, () => {
+      if (mode !== 'move' || LL.bedtime) return;
+      mode = 'play';
+      hud.classList.remove('off'); panelEl.classList.remove('off');
+      W.view = 'play'; syncDots();
+      LL.later(1100, () => { if (mode === 'play' && !G.trip && !LL.bedtime) G.start(); });
+    });
+  };
+  // "New building!": a big picture, "Let's go!" or stay here (a picture of this building). Resolves choice: true = go.
+  // Nobody taps: it asks once more, then the lift stays; at bedtime it goes away by itself after a moment.
+  U.newBuilding = function (b) {
+    const shade = LL.el('div', 'llu-shade', U.root), c = LL.el('div', 'llu-newb', U.root, `<h2>New building!</h2><div class="art">${LL.buildingPic(b.id)}</div><div class="side"><div class="nm">${b.name}</div><div class="row"></div></div>`);
+    const row = c.querySelector('.row'), timers = [];
+    const go = LL.el('button', 'go', row, ICON.play + "<span>Let's go!</span>"), stay = tile(row, `<span class="mini">${LL.buildingPic(W.building.id)}</span>`, 'Stay');
+    stay.classList.add('stay');
+    let lateN = 0, res; const choice = new Promise((r) => { res = r; });
+    const end = (v) => { timers.forEach(LL.cancelLater); shade.remove(); c.remove(); res(v); };
+    LL.tap(go, () => { LL.sfx.pop(); end(true); });
+    LL.tap(stay, () => { LL.sfx.pop(); end(false); });
+    LL.sfx.jingle(); U.confetti();
+    const line = `New building! ${b.the[0].toUpperCase() + b.the.slice(1)} is open!`;
+    say(line).then(() => { if (c.isConnected) say("Let's go there!", { queue: true }); });
+    timers.push(LL.later(12000, () => say("Tap the green button to go to " + b.the + '!')), LL.later(30000, () => end(false)));
+    (function late() { timers.push(LL.later(1000, () => { if (LL.hub.timeUp() && ++lateN > 4) end(false); else late(); })); })();
+    return { choice, close: () => end(false) };
+  };
+  // The big number when the lift stops on a floor above 10, with a full ten and the rest beside it.
+  U.floorCard = function (f) {
+    const c = LL.el('div', 'llu-big', U.root), fr = U.free(), wide = fr.x1 - fr.x0, h = fr.y1 - fr.y0;
+    c.style.setProperty('--c', LL.dark(W.doorColor(f), 0.12)); c.style.setProperty('--bf', Math.round(LL.clamp(Math.min(wide * 0.2, h * 0.24), 50, 130)) + 'px');
+    c.style.left = (fr.x0 + fr.x1) / 2 + 'px'; c.style.top = fr.y0 + 4 + 'px';
+    let dots = ''; for (let i = 0; i < 10; i++) dots += `<i class="${i < f - 10 ? 'on' : ''}"></i>`;
+    c.innerHTML = `<span>${f}</span><span class="tens"><span class="ten a">${'<i></i>'.repeat(10)}</span><span class="ten b">${dots}</span></span>`;
+    return { close() { c.classList.add('out'); LL.later(300, () => c.remove()); } };
+  };
+
   // ---------- the floor panel ----------
+  // Low numbers at the bottom, like the building. Columns of ten: 11 stands beside 1, 12 beside 2; rows of five: 1-5,
+  // 6-10, 11-15, 16-20 from the bottom up (Callum: rows of three).
   function layoutButtons() {
-    // column: 9 at the top, 1 at the bottom (like the building); grid: 7 8 9 / 4 5 6 / 1 2 3 (like a real lift)
-    for (let f = 1; f <= NF; f++) if (fbEls[f].parentNode) fbEls[f].remove();
-    const order = L.grid ? [7, 8, 9, 4, 5, 6, 1, 2, 3] : [9, 8, 7, 6, 5, 4, 3, 2, 1];
-    for (const f of order) panelEl.appendChild(fbEls[f]);
+    const nf = LL.topFloor(W.building), { cols, rows, mode: m } = L;
+    for (let f = 1; f <= 20; f++) {
+      const b = fbEls[f];
+      if (f > nf) { b.remove(); continue; }
+      const c = m === 'col' ? Math.floor((f - 1) / 10) : (f - 1) % cols, r = m === 'col' ? (f - 1) % 10 : Math.floor((f - 1) / cols);
+      b.style.gridColumn = c + 1; b.style.gridRow = rows - r + 1;                 // (row 1 is the display)
+      if (b.parentNode !== panelEl) panelEl.appendChild(b);
+    }
   }
   function pressFloor(f, b) {
     if (mode !== 'play') return;
     const ok = G.press(f);
     if (!ok) { b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); }
   }
-  U.panelGlow = (f) => { for (let i = 1; i <= NF; i++) fbEls[i].classList.toggle('glow', i === f); };
-  U.panelTarget = (f) => { for (let i = 1; i <= NF; i++) fbEls[i].classList.toggle('target', i === f); };
+  U.panelGlow = (f) => { for (let i = 1; i <= 20; i++) fbEls[i].classList.toggle('glow', i === f); };
+  U.panelTarget = (f) => { for (let i = 1; i <= 20; i++) fbEls[i].classList.toggle('target', i === f); };
   // button styles (a decoration)
   const CANDY = ['#ff6b5c', '#f5a623', '#ffcf3a', '#6fc45a', '#19a79b', '#4fa3e0', '#5d73e8', '#8e62c8', '#ff8fab'];
   const SHAPES = {
@@ -466,7 +660,7 @@
     const panel = el || panelEl;
     panel.classList.remove('bs-round', 'bs-candy', 'bs-star', 'bs-heart', 'bs-flower');
     panel.classList.add('bs-' + (style || 'round'));
-    panel.querySelectorAll('.llu-fb').forEach((b) => {
+    (el ? [...el.querySelectorAll('.llu-fb')] : fbEls.slice(1)).forEach((b) => {
       const f = +b.dataset.f || 1, c = CANDY[(f - 1) % 9];
       b.style.setProperty('--c', c); b.style.setProperty('--cd', LL.dark(c, 0.25));
       const sh = b.querySelector('.shape');
@@ -509,7 +703,7 @@
   U.showHome = function () {
     mode = 'home';
     homeEl.classList.remove('off'); hud.classList.add('off'); panelEl.classList.add('off');
-    placeTitle();
+    layoutHome(); syncCards();
     W.view = 'home';
     syncShopTile();
   };
@@ -553,6 +747,9 @@
     const path = LL.el('div', 'llu-path', b), inRow = ((n - 1) % 5) + 1, trophy = n % 5 === 0;
     for (let i = 1; i <= 4; i++) { const s = LL.el('div', 'slot' + (i <= inRow ? ' on' : '') + (i === inRow ? ' now' : ''), path); if (i <= inRow) s.innerHTML = ICON.star; }
     path.insertAdjacentHTML('beforeend', ICON.cup(trophy));
+    // the next building is near: its picture with a padlock and the trips still to go
+    const near = LL.callum ? null : W.BUILDINGS.find((x) => x.trips > n);
+    if (near && near.trips - n <= 3) LL.el('div', 'next', b, `<span class="pic">${LL.buildingPic(near.id)}<span class="lock">${ICON.lock}</span></span><span class="llu-left">${dotsHtml(near.trips - n)}</span>`);
     const c = LL.el('div', 'coins', b); c.appendChild(U.coinCanvas(38)); LL.el('span', '', c, '+' + coins);
     LL.sfx.cheer();
     if (trophy) U.confetti();
@@ -645,7 +842,7 @@
       c.classList.toggle('late', H.left <= 60);
       c.lastChild.textContent = `${Math.floor(H.left / 60)}:${String(H.left % 60).padStart(2, '0')}`;
     }
-    if (was !== on) placeTitle();            // (the clock came or went)
+    if (was !== on && L.w) layoutHome();            // (the clock came or went)
   }
   if (LL.HUB) LL.on('hub:time', () => syncClock());
 

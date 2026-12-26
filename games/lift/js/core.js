@@ -12,7 +12,6 @@
   LL.callum = LL.HUB && /[?&]callum=1\b/.test(location.search);
   LL.held = false;                       // true while the hub covers us or the page is hidden
 
-  LL.FLOORS = 9;                         // floors 1..9 (1 is the ground floor, as in Singapore)
   LL.FH = 3.2;                           // floor height in world units
 
   // Warm palette close to the hub's P (index.html) and the bus game's.
@@ -46,7 +45,10 @@
     owned: [],           // decorations bought ('paint:coral', 'lights:fairy', ...); the free ones are always owned
     look: DEFAULT_LOOK(),
     callumLook: DEFAULT_LOOK(),   // Callum mode keeps its own look: everything is free for him, nothing is bought
-    seen: {},            // first-time lines said ({intro: true, reading: true})
+    building: 'flats',   // where the lift is (buildings.js); Callum's own choice is kept apart, like his look
+    callumBuilding: 'flats',
+    met: {},             // how often each floor above 10 was visited ({12: 2}): the floor-reading tasks wait for this
+    seen: {},            // first-time things ({intro: true, reading: true, 'b:mall': true})
   });
   LL.DEFAULT_LOOK = DEFAULT_LOOK;
   LL.save = (function () {
@@ -58,6 +60,8 @@
       s.skill = typeof got.skill === 'number' && isFinite(got.skill) ? got.skill : 0;
       s.owned = Array.isArray(got.owned) ? got.owned.filter((v) => typeof v === 'string') : [];
       for (const lk of ['look', 'callumLook']) if (got[lk] && typeof got[lk] === 'object') for (const k in s[lk]) if (typeof got[lk][k] === 'string') s[lk][k] = got[lk][k];
+      for (const k of ['building', 'callumBuilding']) if (typeof got[k] === 'string') s[k] = got[k];
+      if (got.met && typeof got.met === 'object') for (const k in got.met) if (+k > 10 && +k <= 20) s.met[+k] = Math.max(0, +got.met[k] | 0);
       if (got.seen && typeof got.seen === 'object' && !Array.isArray(got.seen)) s.seen = got.seen;
     }
     return s;
@@ -270,6 +274,10 @@
     jingle() { [19, 23, 26, 31].forEach((s, i) => tone(N(s), 0.12, { type: 'square', vol: 0.045, at: i * 0.07 })); tone(N(36), 0.4, { type: 'sine', vol: 0.09, at: 0.3 }); },
     sparkle() { [31, 35, 38, 43].forEach((s, i) => tone(N(s), 0.14, { type: 'sine', vol: 0.05, at: i * 0.06 })); },
     meow() { tone(N(21), 0.35, { type: 'sine', vol: 0.07, slide: N(14), attack: 0.06 }); },
+    woof() { tone(N(10), 0.13, { type: 'triangle', vol: 0.1, slide: N(3) }); tone(N(12), 0.15, { type: 'triangle', vol: 0.1, slide: N(4), at: 0.22 }); },
+    squawk() { [26, 31, 24].forEach((s, i) => tone(N(s), 0.13, { type: 'triangle', vol: 0.07, slide: N(s - 5), at: i * 0.15 })); },
+    beep() { [24, 31, 28, 36].forEach((s, i) => tone(N(s), 0.09, { type: 'square', vol: 0.04, at: i * 0.1 })); },
+    whoosh() { tone(N(0), 0.55, { type: 'sine', vol: 0.09, slide: N(28), attack: 0.08 }); [24, 28, 31].forEach((s, i) => tone(N(s), 0.3, { type: 'sine', vol: 0.06, at: 0.4 + i * 0.07 })); },
     boing() { tone(N(0), 0.2, { type: 'sine', vol: 0.09, slide: N(14) }); },
     lullaby() { [[16, 0], [12, 0.5], [14, 1.0], [7, 1.5], [12, 2.2], [9, 2.7], [7, 3.2], [0, 3.9]].forEach(([s, at]) => tone(N(s), 0.7, { type: 'sine', vol: 0.07, at, attack: 0.08 })); },
     snore() { tone(N(0), 0.9, { type: 'sine', vol: 0.04, slide: N(5), attack: 0.3 }); },

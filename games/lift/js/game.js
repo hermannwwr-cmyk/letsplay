@@ -3,11 +3,11 @@
    away) and a question comes, in the Little Bus Captain style: numbers 0-10, a fair add/take-away mix (an empty lift
    always starts with people getting in), no repeats, difficulty that follows the child, three shuffled answers, and
    gentle teaching after a miss (count together, then Pip walks through it, then shows it all). Getting to a stop is
-   either "press the glowing button" or a floor-reading task ("Take Granny to floor 7!"). Coins: 1 per stop, 2 per
-   trip. Callum mode: counting 1-5 only ("How many people got in?"). The question card is DOM, the people are 3D. */
+   either "press the glowing button" or a floor-reading task ("Take Granny to floor 7!"); the floors above 10 come in
+   gently (floorPlan). Finished trips open new buildings (buildings.js). Coins: 1 per stop, 2 per trip. Callum mode: counting 1-5 only ("How many people got in?"). The question card is DOM, the people are 3D. */
 (function () {
   'use strict';
-  const LL = window.LL, W = LL.world, P = LL.P, NF = LL.FLOORS;
+  const LL = window.LL, W = LL.world, P = LL.P;
   const G = LL.game = { phase: 'idle', trip: null, question: null, teaching: false, riders: [], waiting: [] };
   const CALLUM = !!LL.callum;
   const COINS_STOP = 1, COINS_TRIP = 2;
@@ -109,9 +109,24 @@
   // Every stop and every person's floor is known when the trip starts, so the people waiting on a landing show
   // where they want to go. People who leave are always the last ones in (the top of the ten-frame).
   let seedN = 1;
-  function pickFloor(from, used) {
+  // Which of the three stops may be above floor 10, and how high. The big numbers come in gently: the first two trips
+  // stay on floors 2-10; then one stop a trip is on 11-15 until the child has been up there four times; after that
+  // one or two are anywhere up to the top. Callum rides on the low floors only.
+  const metAll = () => { let n = 0; for (const k in LL.save.met) n += LL.save.met[k]; return n; };
+  function floorPlan() {
+    const top = LL.topFloor(W.building), hi = [false, false, false];
+    if (top <= 10 || LL.save.trips < 2) return { hi, top: Math.min(top, 10) };
+    const known = metAll() >= 4, order = LL.shuffle([0, 1, 2]);
+    hi[order[0]] = true;
+    if (known && Math.random() < 0.5) hi[order[1]] = true;
+    return { hi, top: known ? top : Math.min(top, 15) };
+  }
+  // A floor number is only something to find without a glow once the child knows it: 2-10 from the second trip on,
+  // a bigger one when they have ridden to that very floor before and have been up there four times in all.
+  const readable = (f) => !CALLUM && LL.save.trips >= 1 && (f <= 10 || ((LL.save.met[f] | 0) >= 1 && metAll() >= 4));
+  function pickFloor(from, used, high, top) {
     const opts = [];
-    for (let f = 2; f <= NF; f++) if (f !== from && !used.includes(f)) opts.push(f);
+    for (let f = high ? 11 : 2; f <= (high ? top : Math.min(top, 10)); f++) if (f !== from && !used.includes(f)) opts.push(f);
     const far = opts.filter((f) => Math.abs(f - from) >= 2);
     return LL.pick(far.length ? far : opts.length ? opts : [from === 5 ? 6 : 5]);
   }
@@ -120,10 +135,10 @@
     let tokens = G.riders.map((p) => ({ look: p.look, dest: null, rider: p }));
     let from = W.car.to;
     const friendsLeft = LL.shuffle(Object.keys(W.FRIENDS));
-    const reading = !CALLUM && LL.save.trips >= 1;
+    const plan = floorPlan();
     for (let s = 0; s < 3; s++) {
       const q = makeQuestion(tokens.length, hist, recent, s === 0 && !(LL.save.questions | 0));
-      const floor = pickFloor(from, used); used.push(floor);
+      const floor = pickFloor(from, used, plan.hi[s], plan.top), reading = readable(floor); used.push(floor);
       const st = { floor, q, kind: q.kind, waiting: [], leaving: [], preOut: [] };
       if (q.kind === 'add') {
         if (q.pre < 0) { st.preOut = tokens.splice(tokens.length + q.pre); st.preOut.forEach((t) => { t.dest = floor; }); }
@@ -156,7 +171,7 @@
       stops.push(st);
     }
     tokens.forEach((t) => { t.dest = 1; });
-    const fin = { floor: 1, final: true, leaving: tokens.slice(), read: reading && Math.random() < 0.5 };
+    const fin = { floor: 1, final: true, leaving: tokens.slice(), read: readable(1) && Math.random() < 0.5 };
     return { stops, fin, index: 0, coins: 0 };
   }
   G.planTrip = planTrip;
@@ -205,20 +220,37 @@
     G.saved = going;
     hideQuestion();
     if (tripBanner) { tripBanner.close(); tripBanner = null; }
+    if (openedCard) { openedCard.close(); openedCard = null; }
     LL.ui.panelGlow(null); LL.ui.panelTarget(null);
     for (const p of G.waiting.slice()) p.remove();
     G.waiting = [];
     if (!ridersStay) { for (const p of W.people.slice()) p.remove(); G.riders = []; }   // (also anyone just walking out)
-    if (inside) inside.forEach((t, i) => {                        // everyone back where they stood in the lift
-      W.spot(i, tmpS);
-      const p = W.person(t.look, tmpS.x, W.car.y, tmpS.z);
-      p.inCar = true; p.spot = i; p.dest = t.dest; p.token = t; G.riders.push(p);
-    });
+    if (inside) seat(inside);                                      // everyone back where they stood in the lift
     LL.cancelLater(nagT);
     if (G.pressWait) { G.pressWait = null; }
     G.trip = null; G.phase = 'idle'; G.target = null;
     LL.emit('trip:stopped');
   };
+
+  function seat(tokens) {
+    tokens.forEach((t, i) => {
+      W.spot(i, tmpS);
+      const p = W.person(t.look, tmpS.x, W.car.y, tmpS.z);
+      p.inCar = true; p.spot = i; p.dest = t.dest; p.token = t; G.riders.push(p);
+    });
+  }
+  // A trip saved for later (Home in the middle) belongs to its building: it waits there, with its people, while the
+  // lift is somewhere else, and is back when the child comes back to that building.
+  const saves = {};
+  LL.on('building:leave', (d) => {
+    if (G.trip) G.stop(false, true);
+    LL.cancelLater(nagT);
+    saves[d.id] = G.saved; G.saved = null; G.riders = []; G.waiting = [];
+  });
+  LL.on('building:changed', (d) => {
+    G.saved = saves[d.id] || null; saves[d.id] = null;
+    if (G.saved) seat(G.saved.inside || []);
+  });
 
   const tokenOf = (p) => p.token || { look: p.look, dest: p.dest };
   // A child who does nothing for a while hears it again (three times at most; then the lift waits quietly).
@@ -230,11 +262,11 @@
 
   // People waiting on a landing come out of their flat's door and queue up by the lift.
   function spawnWaiting(st) {
-    const y = W.floorY(st.floor), out = { x: 0, z: 0 };
+    const y = W.floorY(st.floor);
     st.people = st.waiting.map((t, i) => {
-      const p = W.person(t.look, W.DOOR_X + (st.floor === 1 ? -3 : 0), y, -1.2);
+      const p = W.person(t.look, W.DOOR_X, y, -1.2);
       p.dest = t.dest; p.token = t; p.pre = t.pre;
-      W.queueSpot(i, out);
+      const out = W.queueSpot(i, { x: 0, z: 0 }, st.waiting.length);                  // (its own object: it is read later, when they walk)
       p.scale = 0.2;
       p.spawnT = LL.later(i * 450, () => { p.spawnT = null; p.scale = 1; p.walk([{ x: W.DOOR_X + 0.3, z: -0.3 }, { x: out.x, z: out.z }], 2.6).then(() => { if (!p.inCar && G.waiting.includes(p)) p.faceTo(Math.PI / 2); }); });
       G.waiting.push(p);
@@ -287,14 +319,26 @@
     await W.moveTo(f);
     if (!alive()) return false;
     LL.sfx.bell();
-    await wait(450);
+    if (f > 10 && !CALLUM && !there) await arriveHigh(f, alive);
+    else await wait(450);
     if (!alive()) return false;
-    await W.doors(true);
+    if (!W.doorsOpen()) await W.doors(true);
+    if (!alive()) return false;
     LL.ui.panelTarget(null);
     G.riders.forEach((p) => { p.showDest = false; });
     if (f === W.CAT_FLOOR) W.catHop();
     if (st.people) st.people.forEach((p, i) => LL.later(i * 120, () => p.hop()));     // the people waiting wave hello
     return alive();
+  }
+  // The numbers above 10 are the new thing to learn: the floor's number shows big, with a full ten and the rest in dots,
+  // and is said clearly while the doors open ("Floor 13! 10 and 3!" the first times).
+  async function arriveHigh(f, alive) {
+    const n = LL.save.met[f] | 0;
+    LL.save.met[f] = n + 1; LL.saveNow();
+    const big = LL.ui.floorCard(f);
+    await wait(350);
+    if (alive()) await Promise.all([W.doors(true), say(n < 2 ? `Floor ${f}! 10 and ${f - 10}!` : `Floor ${f}!`), wait(900)]);
+    big.close();
   }
   const friendName = (t) => (t.look && t.look.name) || 'our friend';
   // A floor button was pressed (ui.js)
@@ -340,10 +384,10 @@
     const p = G.riders.pop(); if (!p) return Promise.resolve();
     const i = p.spot;
     if (onOut) onOut(i);
-    const lobby = f === 1, home = lobby ? { x: -11.5, z: 0.8 } : { x: W.DOOR_X, z: -1.25 };
+    const lobby = f === 1, home = lobby ? { x: W.OUT_X, z: 0.8 } : { x: W.DOOR_X, z: -1.25 };
     return p.walk([{ x: W.SH0 + 0.5, z: 0 }], 2.4).then(() => {
       p.inCar = false; p.y = W.floorY(f);
-      return p.walk([{ x: W.SH0 - 0.4, z: 0.1 }, { x: lobby ? -4 : W.DOOR_X + 0.6, z: lobby ? 0.8 : -0.2 }, home], 2.6);
+      return p.walk([{ x: W.SH0 - 0.4, z: 0.1 }, { x: lobby ? W.DOOR_X : W.DOOR_X + 0.6, z: lobby ? 0.8 : -0.2 }, home], 2.6);
     }).then(() => { p.hop(0.2); return wait(300); }).then(() => p.remove());
   }
   async function boardAll(list, onSpot, alive, gap = 420) {
@@ -431,7 +475,7 @@
     return alive();
   }
   // The trip is done: a banner, the trip's coins, and (every 5 trips) a trophy. Then the next trip.
-  let tripBanner = null;
+  let tripBanner = null, openedCard = null;
   async function tripDone(trip, alive) {
     G.phase = 'done';
     if (W.doorsOpen()) W.doors(false);
@@ -442,10 +486,21 @@
     const n = LL.save.trips, trophy = n % 5 === 0;
     const banner = tripBanner = LL.ui.tripBanner(n, COINS_TRIP);
     await say(trophy ? `Trip done! You won a trophy! ${n} trips!` : LL.pick(['Trip done! Well done!', 'Trip done! Super lift driving!', 'Hooray! Trip done!']));
-    if (!trophy && alive() && n % 5 === 4) await say('One more trip for a trophy!', { queue: true });
+    // the trip that opens a new building (not in Callum mode: everything is open for him); else a word when one is near
+    const opened = CALLUM ? null : W.BUILDINGS.find((b) => b.trips === n && !LL.save.seen['b:' + b.id]);
+    const near = CALLUM || opened ? null : W.BUILDINGS.find((b) => b.trips === n + 1);
+    if (near && alive()) await say(`One more trip to open ${near.the}!`, { queue: true });
+    else if (!trophy && !opened && alive() && n % 5 === 4) await say('One more trip for a trophy!', { queue: true });
     await wait(900);
     banner.close();
     if (!alive()) return;
+    if (opened) {
+      openedCard = LL.ui.newBuilding(opened);
+      const go = await openedCard.choice;                          // "Let's go!", or stay (also when nobody taps, or it is bedtime)
+      openedCard = null;
+      if (!alive()) return;
+      if (go) { G.trip = null; G.phase = 'idle'; LL.emit('trip:end'); LL.ui.moveTo(opened.id); return; }
+    }
     G.trip = null; G.phase = 'idle';
     LL.emit('trip:end');
     await wait(900);

@@ -43,7 +43,8 @@
 
     U.showHome();
     W.snapCamera();
-    const welcome = LL.callum ? 'Little Lift! Tap Play!' : 'Welcome to Little Lift! Tap Play!';
+    const fresh = !LL.callum && W.BUILDINGS.some((b) => b.trips && LL.buildingOpen(b) && b !== W.building && !LL.save.seen['b:' + b.id]);
+    const welcome = LL.callum ? 'Little Lift! Tap Play!' : fresh ? 'Welcome to Little Lift! Look, new buildings! Tap Play!' : 'Welcome to Little Lift! Tap Play!';
     LL.say(welcome);
     let again = false;                 // iOS blocks speech before the first tap: say it after, once, if it was never heard
     LL.on('audio:unlocked', () => LL.later(0, () => {
