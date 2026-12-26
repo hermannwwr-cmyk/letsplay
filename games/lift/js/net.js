@@ -735,16 +735,21 @@
     const snd = U.root.querySelector('.llu-home .llu-snd');                  // (a phone held sideways: the count sits left of Sound, clear of the building cards)
     if (homeEl) homeEl.classList.toggle('row', !!U.root.querySelector('.llu-bcard'));
     if (snd && snd.offsetWidth && homeEl) { const rr = snd.parentNode.getBoundingClientRect(); homeEl.style.setProperty('--lln-snd', Math.round(rr.right - snd.getBoundingClientRect().left + 10) + 'px'); }
-    const L = U.L, panel = U.root.querySelector('.llu-panel'), px = panel && panel.offsetWidth ? panel.offsetLeft : L.panel.x0;
-    chipsEl.style.right = Math.round(L.w - px + 8) + 'px';                   // under Sound and Music, left of the floor panel
-    const clock = U.root.querySelector('.llu-hud .llu-clock'), cb = clock && clock.offsetWidth ? clock.getBoundingClientRect().bottom + 10 : 0;
-    chipsEl.style.top = Math.round(Math.max(L.top + 2, cb)) + 'px';           // (on narrow screens the clock has a row of its own)
+    const L = U.L, box = (q) => { const e = U.root.querySelector(q); return e && e.offsetWidth ? e.getBoundingClientRect() : null; };
+    const panel = box('.llu-panel'), clock = box('.llu-hud .llu-clock'), dots = box('.llu-dots'), mus = box('.llu-top .llu-tile:last-child');
+    let top = Math.max(L.top + 2, clock ? clock.bottom + 10 : 0), edge = panel ? panel.left - 8 : L.panel.x0 - 8;      // under Sound and Music (and the clock), left of the floor panel
+    if (panel && panel.top > top + 60) {                                     // (an upright phone with the panel along the bottom: at the right edge, under the trip's dots)
+      edge = mus ? mus.right : L.w - 12;
+      if (dots && dots.right > L.w * 0.6) top = Math.max(top, dots.bottom + 10);
+    }
+    chipsEl.style.right = Math.round(L.w - edge) + 'px'; chipsEl.style.top = Math.round(top) + 'px';
     chipsEl.classList.toggle('small', L.small);
     chipKey = '';
   }
   function syncChips() {
     if (!chipsEl) return;
     const show = U.playing() && !U.cardUp() && !G.busy() && !LL.bedtime;     // (nothing to look at but the sum)
+    if (show && chipsEl.classList.contains('off')) { chipsEl.classList.remove('off'); layoutChips(); }
     chipsEl.classList.toggle('off', !show);
     if (!show) return;
     // friends in our building first, then the others; what doesn't fit is a "+3"
