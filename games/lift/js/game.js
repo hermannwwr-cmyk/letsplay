@@ -113,6 +113,8 @@
     const opts = [];
     for (let f = 2; f <= NF; f++) if (f !== from && !used.includes(f)) opts.push(f);
     const far = opts.filter((f) => Math.abs(f - from) >= 2);
+    const meet = LL.net && LL.net.meetFloor(far.length ? far : opts, used);      // now and then: where a friend is
+    if (meet) return meet;
     return LL.pick(far.length ? far : opts.length ? opts : [from === 5 ? 6 : 5]);
   }
   function planTrip() {

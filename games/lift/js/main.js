@@ -37,6 +37,7 @@
     LL.update = function (dt) {
       W.update(dt);
       U.update(dt);
+      if (LL.net) LL.net.update(dt);
       if (LL.HUB) hubUpdate(dt);
     };
     LL.render = () => renderer.render(scene, camera);
@@ -65,6 +66,7 @@
     }
     requestAnimationFrame(frame);
     if (LL.HUB) hubSetup();
+    if (LL.net) safe(() => LL.net.init());                  // playing together (net.js)
     // the hub takes the frame away: give the graphics memory back at once (older iPads keep it for a while otherwise)
     if (LL.HUB) addEventListener('pagehide', (e) => { if (e.persisted) return; try { renderer.dispose(); renderer.forceContextLoss(); } catch (err) { /* going anyway */ } });
   }

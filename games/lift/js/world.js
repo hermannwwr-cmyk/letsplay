@@ -621,6 +621,7 @@
     else if (asking) { rx0 = fw < fh * 1.4 ? 0.1 : -1.4; rx1 = SH1 + 0.3; ry0 = cy - (fh < 220 ? 0.15 : 0.35); ry1 = cy + (fh < 220 ? 2.7 : 3.1); }
     else if (fw < fh) { rx0 = -2.6; rx1 = SH1 + 0.4; ry0 = cy - 0.8; ry1 = cy + FH + 0.5; }   // upright: the queue and the lift
     else { rx0 = -4.3; rx1 = SH1 + 1.3; ry0 = cy - 0.8; ry1 = cy + FH + 0.5; }
+    if (LL.net) rx1 = LL.net.viewX(rx0, rx1, fw / fh * (ry1 - ry0));     // (a friend's lift next door: look a little further right)
     const k = Math.min(fw / (rx1 - rx0), fh / (ry1 - ry0));             // pixels per unit
     const vfov = camera.fov * Math.PI / 180, d = innerHeight / (2 * k * Math.tan(vfov / 2));
     const cx = (rx0 + rx1) / 2, cyy = (ry0 + ry1) / 2;
