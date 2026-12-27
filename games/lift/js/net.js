@@ -15,17 +15,19 @@
    Rooms: 'lift-world-1', -2, ... of up to 10 on the owner's relay (relay/worker.js, the same one as the bus; nothing
    there is changed). Start at the last room that worked (lift.worldroom); full -> the next one at once; alone in a
    higher room for a minute -> from room 1 again, so players gather. Offline or unreachable is SILENT: play alone,
-   retry with backoff (2 s doubling to 60 s, at once on 'online' or when the page shows again).
+   retry with backoff (2 s doubling to 60 s, at once on 'online' or when the page shows again). Alone in a room only the
+   ping goes out (every 20 s); hidden for a minute we leave the room (the relay is on a free plan with a daily limit).
 
    Messages (small JSON; the relay adds {from}):
      {t:'s', d:[building, height in floors (4.25), floor aimed at, people, flags]}   about 8/s while moving, else on
-         a change and every 3 s; flags 1 doors open, 2 moving, 4 busy (a stop or a question), 8 asleep, 16 parked
+         a change and every 3 s (put away: every 20 s, hidden: once); flags 1 doors open, 2 moving, 4 busy (a stop or a question), 8 asleep, 16 parked
          (held by the hub or the page hidden), 32 in the shop, 64 on the home screen
-     {t:'p', p:['f65420fdb0', ...]}   the people in the lift: top, hair and skin (3 hex digits each) and kid 0/1
+     {t:'p', p:['f65420fdb0', ...]}   the people in the lift: top, hair and skin (3 hex digits each) and kid 0/1;
+         on a change and with every 'hi'
      {t:'hi', look:{pa, li, wa, be}}  paint, lights, wallpaper and bell ids: on arrival, on a change, every 20 s
      {t:'bell'} (to one member)       ding!
-     {t:'sky', d}                     the time of day (or -1), from the lowest member id, every 3 s; our own bedtime
-                                      night (hub mode) always wins and is never sent
+     {t:'sky', d}                     the time of day (or -1), from whoever has been in the room longest, every 3 s;
+                                      our own bedtime night (hub mode) always wins and is never sent
      {t:'bye', why}                   'sleep' | 'home', just before leaving
 
    Spoken lines are short, rare (LINE_GAP) and only at a calm moment (G.phase 'call'); in Callum mode only
@@ -52,7 +54,7 @@
   // ================= the relay transport (a WebSocket to a room; the same as the bus game's) =================
   function wsTransport(base) {
     const T = {};
-    let ws = null, state = 'idle', openT = 0, pingT = 0, probeT = 0, heard = 0;
+    let ws = null, state = 'idle', openT = 0, pingT = 0, probeT = 0, heard = 0, pongs = 0;
     const call = (fn, ...a) => { if (T[fn]) { try { T[fn](...a); } catch (e) { console.error(e); } } };
     const offline = () => end('lost');                         // the device says the network went away
     function cleanup() {
@@ -86,6 +88,7 @@
           call('onOpen', { self: m.id | 0, peers: (Array.isArray(m.members) ? m.members : []).filter(Number.isInteger) });
         } else if (m.t === 'full') fail('full');
         else if (state !== 'open') return;
+        else if (m.t === 'pong') pongs++;
         else if (m.t === 'join' && Number.isInteger(m.id)) call('onPeerJoin', m.id);
         else if (m.t === 'leave' && Number.isInteger(m.id)) call('onPeerLeave', m.id);
       };
@@ -96,27 +99,22 @@
       if (state !== 'open' || !ws || ws.readyState !== 1 || ws.bufferedAmount > 65536) return;
       try { ws.send(JSON.stringify(msg)); } catch (e) { /* dropped */ }
     };
-    // the page was away (a tablet that slept): is the link still there? No answer in 6 s: start again
+    // the page was away (a tablet that slept): is the link still there? No pong in 6 s: start again (messages that were
+    // waiting from before the sleep prove nothing)
     T.probe = function () {
       if (state !== 'open' || probeT) return;
-      const h = heard; T.send({ t: 'ping' });
-      probeT = setTimeout(() => { probeT = 0; if (heard === h) end('lost'); }, 6000);
+      const h = pongs; T.send({ t: 'ping' });
+      probeT = setTimeout(() => { probeT = 0; if (pongs === h) end('lost'); }, 6000);
     };
     T.close = function () { state = 'done'; cleanup(); };
     return T;
   }
   const canTry = () => navigator.onLine !== false && typeof WebSocket === 'function';
 
-  // ================= buildings (world.js has the list; until then the flats, and room for the others) =================
-  const FALLBACK = { flats: LL.FLOORS || 9, mall: 20, hotel: 20, space: 20 };
-  function floorsOf(id) {                                       // 0 = a building we don't know
-    const l = W.BUILDINGS || LL.BUILDINGS;
-    if (Array.isArray(l)) { for (let i = 0; i < l.length; i++) if (l[i] && l[i].id === id) return l[i].floors | 0; return 0; }
-    return has(FALLBACK, id) ? FALLBACK[id] : 0;
-  }
-  const myBuilding = () => (W.building && W.building.id) || 'flats';
-  const SHAFTS = [{ cx: 7.45, x0: 5.7, x1: 9.2 }, { cx: 11.2, x0: 9.4, x1: 13 }];
-  const shaft = (i) => (W.FRIEND_SHAFTS || SHAFTS)[i] || null;
+  // ================= buildings (buildings.js has the list) =================
+  function floorsOf(id) { const l = W.BUILDINGS; for (let i = 0; i < l.length; i++) if (l[i].id === id) return l[i].floors; return 0; }      // 0 = a building we don't know
+  const myBuilding = () => W.building.id;
+  const shaft = (i) => W.FRIEND_SHAFTS[i] || null;
   const floorH = () => W.floorY(2) - W.floorY(1);
   const heightNow = () => 1 + (W.car.y - W.floorY(1)) / floorH();       // our lift's height, counted in floors
 
@@ -124,13 +122,22 @@
   const F_DOORS = 1, F_MOVE = 2, F_BUSY = 4, F_SLEEP = 8, F_PARK = 16, F_SHOP = 32, F_HOME = 64;
   const F_AWAY = F_SLEEP | F_PARK | F_SHOP | F_HOME;                       // not out with their lift: not drawn
   let T = null, link = 'offline', members = new Set(), tickT = 0;           // link: offline | connecting | open
-  let lastKey = '', lastAt = 0, lastHi = '', hiAt = 0, lastPpl = '', skyAt = 0, staleAt = 0;
+  let lastKey = '', lastAt = 0, lastHi = '', hiAt = 0, lastPpl = '', skyAt = 0, staleAt = 0, newcomer = false, parkAt = 0;
   const send = (msg) => { if (T && link === 'open') T.send(msg); };
-  const authority = () => { let a = N.self; for (const m of members) if (m < a) a = m; return a; };
+  // Who keeps the sky: the one who has been in the room longest (not the lowest id: a newcomer gets the lowest FREE id,
+  // so everybody's sky would run back to the newcomer's morning). elders = the members who were here before us; we keep
+  // it when none of them is awake. Just after coming in we don't know that yet, so we wait and listen first.
+  let elders = new Set(), openAt = 0;
+  function keeper() {
+    if (!elders.size) return true;
+    if (performance.now() - openAt < 12000) return false;
+    for (const id of elders) { const r = remotes.get(id), s = r && latest(r); if (s && !(s.fl & F_PARK) && nowS() - r.heard < 12) return false; }
+    return true;
+  }
 
   function aboard() { let n = 0; for (const p of G.riders) if (p.inCar) n++; return Math.min(10, n); }
   function myState() {
-    const car = W.car, y = Math.round(heightNow() * 100) / 100, fl = floorsOf(myBuilding()) || LL.FLOORS;
+    const car = W.car, y = Math.round(heightNow() * 100) / 100, fl = W.building.floors;
     const here = LL.clamp(car.floor | 0, 1, fl);
     const aim = (G.phase === 'call' || G.phase === 'moving') && G.target ? G.target : car.moving ? car.to : here;
     let f = 0;
@@ -169,7 +176,7 @@
     const fl = floorsOf(d[0]); if (!fl) return null;
     for (let i = 1; i < 5; i++) if (typeof d[i] !== 'number' || !isFinite(d[i])) return null;
     if (d[1] < 0.5 || d[1] > fl + 0.5) return null;                         // outside the building: ignored
-    return { b: d[0], y: LL.clamp(d[1], 1, fl), to: LL.clamp(Math.round(d[2]), 1, fl), n: LL.clamp(Math.round(d[3]), 0, 10), fl: LL.clamp(Math.floor(d[4]), 0, 127), t: 0 };
+    return { b: d[0], y: LL.clamp(d[1], 1, fl), to: LL.clamp(Math.round(d[2]), 1, fl), n: LL.clamp(Math.round(d[3]), 0, 10), fl: d[4] & 127, t: 0 };                       // (a newer game's extra flags are left out)
   }
   function cleanPeople(a) {
     if (!Array.isArray(a) || a.length > 10) return null;
@@ -211,7 +218,7 @@
         lim.hi = now; r.look = look; r.lookV++; break;
       }
       case 'bell': if (r && now - lim.bell > 1500) { lim.bell = now; bellIn(r); } break;
-      case 'sky': if (from === authority() && now - lim.sky > 1000) { lim.sky = now; applySky(m.d); } break;
+      case 'sky': if (elders.has(from) && now - lim.sky > 1000) { lim.sky = now; applySky(m.d); } break;
       case 'bye': if (r) r.bye = m.why === 'sleep' ? 'sleep' : 'home'; break;
     }
   }
@@ -234,8 +241,11 @@
     r.heard = t;
   }
   const latest = (r) => (r.snaps.length ? r.snaps[r.snaps.length - 1] : null);
-  const playing = (r) => { const s = latest(r); return !!(s && r.look && !(s.fl & F_AWAY)); };
-  const present = (r) => { const s = latest(r); return !!(s && r.look && !(s.fl & (F_SLEEP | F_PARK))); };
+  // (nothing heard for 15 s, five states missed: a tablet that died or lost its Wi-Fi. Its lift goes quietly, and is
+  // back at once with its next message; or it comes back as a new member, and must not stand there twice)
+  const awake = (r) => nowS() - r.heard < 15;
+  const playing = (r) => { const s = latest(r); return !!(s && r.look && !(s.fl & F_AWAY) && awake(r)); };
+  const present = (r) => { const s = latest(r); return !!(s && r.look && !(s.fl & (F_SLEEP | F_PARK)) && awake(r)); };
 
   // ================= ten times or so a second: our state out, small things kept up to date =================
   const TICK = 125;
@@ -243,42 +253,53 @@
     try { tidy(); } catch (e) { console.error(e); }
     if (LL.bedtime) { N.leave('sleep'); return; }                          // goodnight: a polite goodbye, no coming back
     if (!T || link !== 'open') return;
-    const now = performance.now(), d = myState(), key = d.join(',');
-    if (key !== lastKey || now - lastAt > 3000) { lastKey = key; lastAt = now; send({ t: 's', d }); }
-    if (d[4] & F_PARK) return;
-    sendPeople(false);
-    sendHi(now - hiAt > 20000);
-    if (authority() === N.self) { skyWant = -1; if (members.size && now - skyAt > 3000) { skyAt = now; sendSky(); } }
-    else if (now - skyHeard > 12000) skyWant = -1;                          // (silent: our own clock just carries on)
-    if (worldN > 1 && !members.size) {                                      // alone in a higher room: look lower again
+    const now = performance.now(), d = myState(), key = d.join(','), parked = d[4] & F_PARK;
+    // alone (most of the time): not a word but the ping, so the room on the relay can sleep. Put away: said once, then
+    // now and then while the page still shows, not at all while it is hidden.
+    if (members.size && (key !== lastKey || (!document.hidden && now - lastAt > (parked ? 20000 : 3000)))) { lastKey = key; lastAt = now; send({ t: 's', d }); }
+    if (parked) { if (!parkAt) parkAt = Date.now(); return; }
+    if (parkAt) {                                                           // back: our day stood still meanwhile, the friends' didn't
+      const away = (Date.now() - parkAt) / 1000; parkAt = 0;
+      if (members.size && away > 1 && W.day.hold == null) W.setDay(W.day.t + away / DAY_LEN);
+    }
+    if (members.size) {
+      const all = newcomer || now - hiAt > 20000; newcomer = false;         // (together, so a lost message mends itself)
+      sendPeople(all); sendHi(all);
+      if (keeper()) { skyWant = -1; if (all || now - skyAt > 3000) { skyAt = now; sendSky(); } }
+      else if (now - skyHeard > 12000) skyWant = -1;                        // (silent: our own clock just carries on)
+    }
+    if (worldN > 1 && !list.length) {                                       // alone in a higher room: look lower again
       if (!aloneAt) aloneAt = now; else if (now - aloneAt > 60000) { aloneAt = 0; gather(); }
     } else aloneAt = 0;
   }
   function tidy() {
     const now = nowS();
-    // a friend not heard from for a while (a device that died without a goodbye) goes quietly
+    // a friend not heard from for a long while is forgotten
     if (now - staleAt > 1) {
       staleAt = now;
-      for (let i = list.length - 1; i >= 0; i--) { const r = list[i], s = latest(r); if (now - r.heard > (s && (s.fl & F_PARK) ? 90 : 30)) { r.bye = null; removeRemote(r.id); } }
+      for (let i = list.length - 1; i >= 0; i--) { const r = list[i]; if (now - r.heard > 90) { r.bye = null; removeRemote(r.id); } }
     }
     assign(); meet(); syncChips(); syncHome(); flushBell(); flushLines();
   }
 
   // ================= the sky: one time of day for everyone in the room =================
-  const DAY_LEN = () => W.DAY_LEN || 360;
-  let skyHeard = -1e9, skyWant = -1, skyWantAt = 0;
+  const DAY_LEN = 360;                                                     // seconds, as in world.js
+  let skyHeard = -1e9, skyWant = -1, skyWantAt = 0, skyBig = -1e9;
   function sendSky() { if (!LL.bedtime) send({ t: 'sky', d: W.day.hold != null ? -1 : Math.round(W.day.t * 10000) / 10000 }); }
   function applySky(d) {
     skyHeard = performance.now();
     if (typeof d !== 'number' || !isFinite(d) || d < 0 || d >= 1) { skyWant = -1; return; }
+    // a big change (we just came, or another one keeps it now) at most every 20 s: the sky can't be made to flicker
+    if (Math.abs(skyGap(skyWant < 0 ? W.day.t : skyNow(), d)) > 0.05) { if (skyHeard - skyBig < 20000) return; skyBig = skyHeard; }
     skyWant = d; skyWantAt = skyHeard;
   }
+  const skyNow = () => (skyWant + (performance.now() - skyWantAt) / 1000 / DAY_LEN) % 1;       // (their clock ran on meanwhile)
+  const skyGap = (from, to) => ((to - from) % 1 + 1.5) % 1 - 0.5;
   // a small step at once; a big one (we just came) is a jump on the home screen and a quick smooth turn while playing
   function followSky(dt) {
     if (skyWant < 0) return;
     if (W.day.hold != null || LL.bedtime) { skyWant = -1; return; }          // our own bedtime night always wins
-    const want = (skyWant + (performance.now() - skyWantAt) / 1000 / DAY_LEN()) % 1;
-    const diff = ((want - W.day.t) % 1 + 1.5) % 1 - 0.5, ad = Math.abs(diff);
+    const want = skyNow(), diff = skyGap(W.day.t, want), ad = Math.abs(diff);
     if (ad < 0.003) return;
     if (ad < 0.012 || !U.playing()) { W.setDay(want); return; }
     W.setDay(W.day.t + Math.sign(diff) * Math.min(ad, dt * 0.06));
@@ -287,32 +308,31 @@
   // ================= always on: connect, reconnect, leave =================
   const WORLD_MAX = 200;
   let worldN = LL.clamp(LL.store.get('worldroom', 1) | 0, 1, WORLD_MAX), fullTries = 0, aloneAt = 0;
-  let backoff = 0, retryT = 0, lostT = 0, stopped = false;
+  let backoff = 0, retryT = 0, lostT = 0, hideT = 0, hidAt = 0, stopped = false;
   N.room = () => 'lift-world-' + worldN;
   function gather() { unlink('home'); worldN = 1; backoff = 0; connect(); }
   function connect() {
     clearTimeout(retryT); retryT = 0;
     if (T || stopped || LL.bedtime || LL.hub.paused) return;
-    if (!canTry()) { link = 'offline'; return; }                           // ('online' brings us back)
+    if (!canTry() || document.hidden) { link = 'offline'; return; }        // ('online', or the page showing, brings us back)
     const t = T = wsTransport(RELAY_URL);
     link = 'connecting';
     t.onOpen = ({ self, peers }) => {
       if (T !== t) return;
       clearTimeout(lostT); lostT = 0;
-      N.self = self; members = new Set(peers); link = 'open'; backoff = 0; fullTries = 0; aloneAt = 0;
+      N.self = self; members = new Set(peers); elders = new Set(peers); openAt = performance.now(); link = 'open'; fullTries = 0; aloneAt = 0;
       LL.store.set('worldroom', worldN);
       for (const r of list.slice()) if (!members.has(r.id)) { r.bye = null; removeRemote(r.id); }
-      lastKey = ''; skyAt = 0; skyHeard = performance.now(); skyWant = -1; rate.clear();
-      sendHi(true); sendPeople(true); tick();
+      lastKey = ''; skyAt = 0; skyHeard = performance.now(); skyWant = -1; skyBig = -1e9; rate.clear(); newcomer = true;
+      tick();
     };
     t.onPeerJoin = (id) => {
       if (T !== t) return;
       members.add(id); rate.delete(id);
       const r = remotes.get(id); if (r) { r.bye = null; removeRemote(id); }
-      sendHi(true); sendPeople(true); lastKey = '';
-      if (authority() === N.self) { skyAt = performance.now(); sendSky(); }
+      elders.delete(id); newcomer = true; lastKey = '';                     // (all of it goes out with the next tick: once, however many came)
     };
-    t.onPeerLeave = (id) => { if (T !== t) return; members.delete(id); rate.delete(id); removeRemote(id); };
+    t.onPeerLeave = (id) => { if (T !== t) return; members.delete(id); elders.delete(id); rate.delete(id); removeRemote(id); };
     t.onMessage = (from, msg) => { if (T === t) onMsg(from, msg); };
     t.onError = (k) => {
       if (T !== t) return; T = null;
@@ -325,7 +345,8 @@
       // our link dropped: friends' lifts stand still for a moment while we try again; gone quietly if we can't
       members = new Set(); link = 'offline'; skyWant = -1;
       clearTimeout(lostT); lostT = setTimeout(() => { lostT = 0; if (link !== 'open') clearFriends(); }, 12000);
-      retry(1500);
+      if (performance.now() - openAt > 20000) backoff = 0;                  // (a link that keeps dropping at once: wait longer and longer)
+      retry(backoff ? 0 : 1500);
     };
     t.connect(N.room());
   }
@@ -338,10 +359,21 @@
   }
   function clearFriends() { for (const r of list.slice()) { r.bye = null; removeRemote(r.id); } hiNews = byeAt = 0; bells.length = 0; }
   function unlink(why) {
-    clearTimeout(retryT); clearTimeout(lostT); retryT = lostT = 0;
+    clearTimeout(retryT); clearTimeout(lostT); clearTimeout(hideT); retryT = lostT = hideT = 0;
     if (T) { const t = T; T = null; if (link === 'open') t.send({ t: 'bye', why: why === 'sleep' ? 'sleep' : 'home' }); t.close(); }
     link = 'offline'; members = new Set(); skyWant = -1;
     clearFriends();
+  }
+  // The page is hidden: friends see our lift put away. Hidden for a minute (another app, a tablet that sleeps, a
+  // forgotten tab): we leave the room, so nothing is sent for hours; showing it again is a fresh start at once.
+  const AWAY = 60000;
+  function hidden() { clearTimeout(hideT); hidAt = Date.now(); hideT = setTimeout(() => { hideT = 0; if (document.hidden && !stopped) unlink('home'); }, AWAY); tick(); }
+  function shown() {
+    clearTimeout(hideT); hideT = 0;
+    if (stopped) return;
+    if (T && hidAt && Date.now() - hidAt > AWAY) unlink('home');            // (it slept: that link is dead, or as good as)
+    hidAt = 0;
+    if (T) { T.probe(); tick(); } else { backoff = 0; connect(); }
   }
   // bedtime, or the hub taking the frame away: a goodbye, and no reconnecting
   N.leave = function (why) {
@@ -572,7 +604,7 @@
   }
   function drawCars(dt) {
     if (!M) return;
-    const t = nowS() - DELAY, b = myBuilding(), topY = W.floorY((floorsOf(b) || LL.FLOORS) + 1) + 0.3;
+    const t = nowS() - DELAY, b = myBuilding(), topY = W.floorY(W.building.floors + 1) + 0.3;
     let nc = 0, np = 0;
     for (let i = 0; i < 2; i++) {
       const c = cars[i]; if (!c) continue;
@@ -838,7 +870,7 @@
     canvas.addEventListener('pointerdown', (e) => { down = carAt(e.clientX, e.clientY); });
     canvas.addEventListener('pointerup', (e) => { const c = down; down = null; if (c && carAt(e.clientX, e.clientY) === c) { LL.audio.unlock(); N.ring(c.id); } });
     addEventListener('online', () => { backoff = 0; if (!T) connect(); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (!stopped) tick(); } else if (T) { if (T.probe) T.probe(); } else { backoff = 0; connect(); } });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) shown(); else if (!stopped) hidden(); });
     // held (a grown-up's panel, the sideways card): the others see our lift put away; the hub taking the frame: goodbye
     LL.on('held', () => { if (LL.hub.paused) N.leave('home'); else if (!stopped) tick(); });
     addEventListener('pagehide', (e) => { if (!e.persisted) N.leave('home'); });
