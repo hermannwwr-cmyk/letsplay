@@ -228,8 +228,9 @@
     if (document.hidden) { if (!parkedSent) { parkedSent = true; send({ t: 's', d: myState(true) }); } return; }
     parkedSent = false;
     const d = myState(false), key = d.join(',');
-    if (key !== lastKey || now - lastAt > 500) { send({ t: 's', d }); lastKey = key; lastAt = now; }
-    if (now - hiAt > 15000) { hiAt = now; sendHi(true); }
+    // (alone in the room: nobody to tell, so only the ping goes out and the relay can sleep; a newcomer gets it all at once, onPeerJoin)
+    if (members.size && (key !== lastKey || now - lastAt > 500)) { send({ t: 's', d }); lastKey = key; lastAt = now; }
+    if (members.size && now - hiAt > 15000) { hiAt = now; sendHi(true); }
     const W = BB.world;
     if (N.isAuthority()) {
       if (W && !W.weatherAuto) W.weatherAuto = true;                  // (we decide the sky: our own weather clock)
