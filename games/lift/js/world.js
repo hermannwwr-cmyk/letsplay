@@ -28,8 +28,10 @@
   const STEP = 0.3;
   W.spot = (i, out) => { out.x = CX + (i < 5 ? -1.2 : -1.31) + (i % 5) * 0.53; out.z = i < 5 ? -0.8 : 0.36; return out; };
   const stepUp = (z) => LL.clamp((-0.3 - z) / 0.2, 0, 1) * STEP;      // how high the lift's floor is at z
-  // the waiting queue on a landing: two short rows by the lift door, the first one nearest
-  W.queueSpot = (i, out, n = 6) => { out.x = 0.8 - i * Math.min(0.5, 2.5 / Math.max(1, n - 1)); out.z = (i & 1) ? -0.75 : 0.45; return out; };
+  // the waiting queue on a landing: two short rows by the lift door, the first one nearest. The camera stands to the
+  // right, so the back row shows half a step further right than it is: it stands that much more to the left, and every
+  // face looks out between two people of the front row.
+  W.queueSpot = (i, out, n = 6) => { const back = i & 1; out.x = 0.8 - i * Math.min(0.5, 2.4 / Math.max(1, n - 1)) - (back ? 0.5 : 0); out.z = back ? -0.75 : 0.45; return out; };
 
   W.doorColor = (f) => W.building.door(f);
 

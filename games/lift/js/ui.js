@@ -86,6 +86,7 @@
   .llu-bub::after { content: ''; position: absolute; left: 50%; bottom: -9px; margin-left: -6px; border: 6px solid transparent; border-top: 7px solid var(--c, #b9a6d6); border-bottom: 0; }
   .llu-bub.mark { background: #ff6b5c; color: #fff; box-shadow: 0 3px 0 #c84a3c; }
   .llu-bub.mark::after { display: none; }
+  html.small .llu-bub:not(.big):not(.mark) { min-width: 28px; height: 28px; line-height: 28px; font-size: 21px; padding: 0 4px; }
   html.short .llu-bub.mark { min-width: 26px; height: 26px; line-height: 26px; font-size: 19px; padding: 0 4px; }
   .llu-bub.big { min-width: 46px; height: 46px; line-height: 46px; font-size: 32px; border-radius: 23px; padding: 0 8px; }
   /* home screen */
@@ -325,6 +326,7 @@
     L.small = Math.min(w, h) < 520;
     L.narrow = w < 560;
     document.documentElement.classList.toggle('narrow', L.narrow);
+    document.documentElement.classList.toggle('small', L.small);
     document.documentElement.classList.toggle('short', h < 560 && w > h);
     L.bh = L.narrow ? 50 : L.small ? 54 : 66;
     L.top = s.t + L.bh + (L.narrow ? 40 : 10);
@@ -604,6 +606,7 @@
   // "New building!": a big picture, "Let's go!" or stay here (a picture of this building). Resolves choice: true = go.
   // Nobody taps: it asks once more, then the lift stays; at bedtime it goes away by itself after a moment.
   U.newBuilding = function (b) {
+    if (closeAsk) closeAsk();                                       // ("Go home?" was still on the screen)
     const shade = LL.el('div', 'llu-shade', U.root), c = LL.el('div', 'llu-newb', U.root, `<h2>New building!</h2><div class="art">${LL.buildingPic(b.id)}</div><div class="side"><div class="nm">${b.name}</div><div class="row"></div></div>`);
     const row = c.querySelector('.row'), timers = [];
     const go = LL.el('button', 'go', row, ICON.play + "<span>Let's go!</span>"), stay = tile(row, `<span class="mini">${LL.buildingPic(W.building.id)}</span>`, 'Stay');
@@ -690,7 +693,9 @@
       if (b._c !== cls) { b.className = 'llu-bub ' + cls; b._c = cls; measure = true; if (cls !== 'mark') b.style.setProperty('--c', W.doorColor(+txt || 1)); }
       if (measure) { b._w = b.offsetWidth; b._h = b.offsetHeight; }       // (measured only when it changes)
       W.project(p.mesh.position.x, W.headY(p) + 0.18, p.mesh.position.z, proj);
-      const bx = Math.round(proj.x - b._w / 2), by = Math.round(proj.y - b._h - 8);
+      // (the back row of the queue holds its numbers higher, a whole line where it is tight, so none covers another)
+      const up = p.back && cls === '' ? (b._h + 5) * (L.small || p.back > 6 ? 1 : 0.6) : 0;
+      const bx = Math.round(proj.x - b._w / 2), by = Math.round(proj.y - b._h - 8 - up);
       if (bx !== b._x || by !== b._y) { b._x = bx; b._y = by; b.style.transform = `translate(${bx}px, ${by}px)`; }
       if (proj.behind !== b._b) { b._b = proj.behind; b.style.display = proj.behind ? 'none' : ''; }
     }

@@ -223,6 +223,7 @@
     hideQuestion();
     if (tripBanner) { tripBanner.close(); tripBanner = null; }
     if (openedCard) { openedCard.close(); openedCard = null; }
+    if (bigCard) { bigCard.close(); bigCard = null; }
     LL.ui.panelGlow(null); LL.ui.panelTarget(null);
     for (const p of G.waiting.slice()) p.remove();
     G.waiting = [];
@@ -267,7 +268,7 @@
     const y = W.floorY(st.floor);
     st.people = st.waiting.map((t, i) => {
       const p = W.person(t.look, W.DOOR_X, y, -1.2);
-      p.dest = t.dest; p.token = t; p.pre = t.pre;
+      p.dest = t.dest; p.token = t; p.pre = t.pre; p.back = i & 1 ? st.waiting.length : 0;     // (back: in the back row, of so many: ui.js holds its number higher)
       const out = W.queueSpot(i, { x: 0, z: 0 }, st.waiting.length);                  // (its own object: it is read later, when they walk)
       p.scale = 0.2;
       p.spawnT = LL.later(i * 450, () => { p.spawnT = null; p.scale = 1; p.walk([{ x: W.DOOR_X + 0.3, z: -0.3 }, { x: out.x, z: out.z }], 2.6).then(() => { if (!p.inCar && G.waiting.includes(p)) p.faceTo(Math.PI / 2); }); });
@@ -334,13 +335,14 @@
   }
   // The numbers above 10 are the new thing to learn: the floor's number shows big, with a full ten and the rest in dots,
   // and is said clearly while the doors open ("Floor 13! 10 and 3!" the first times).
+  let bigCard = null;
   async function arriveHigh(f, alive) {
     const n = LL.save.met[f] | 0;
     LL.save.met[f] = n + 1; LL.saveNow();
-    const big = LL.ui.floorCard(f);
+    const big = bigCard = LL.ui.floorCard(f);
     await wait(350);
     if (alive()) await Promise.all([W.doors(true), say(n < 2 ? `Floor ${f}! 10 and ${f - 10}!` : `Floor ${f}!`), wait(900)]);
-    big.close();
+    if (big === bigCard) { bigCard = null; big.close(); }
   }
   const friendName = (t) => (t.look && t.look.name) || 'our friend';
   // A floor button was pressed (ui.js)
@@ -370,7 +372,7 @@
   const tmpS = { x: 0, z: 0 };
   function boardOne(p, onSpot) {
     const i = G.riders.length;
-    G.riders.push(p); p.spot = i;
+    G.riders.push(p); p.spot = i; p.back = 0;
     W.spot(i, tmpS);
     const sx = tmpS.x, sz = tmpS.z;
     G.waiting = G.waiting.filter((x) => x !== p);
